@@ -1,0 +1,462 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""通用视频下载器：输入视频网址和保存目录，自动把视频保存到该目录下。
+
+零第三方依赖即可运行（只用 Python 标准库）：
+  - 视频直链：.mp4 / .webm / .mov / .mkv / .flv 等，或 Content-Type 为 video/*
+  - HLS 播放列表：.m3u8，自动选最高码率、下载并合并分片
+
+可选增强（装了会自动启用，没装也不影响基本功能）：
+  pip install yt-dlp        # 支持 B站 / YouTube / 抖音 等平台网页地址
+  pip install cryptography  # 纯 Python 模式解密 AES-128 加密的 m3u8
+  ffmpeg 加入 PATH          # 更稳地合并 m3u8、处理复杂音视频流
+
+用法：
+  python video_downloader.py
+  python video_downloader.py <视频网址> <保存目录>
+  python video_downloader.py <视频网址> <保存目录> --filename 我的视频.mp4
+  python video_downloader.py <视频网址> <保存目录> --referer https://example.com/
+"""
+
+from __future__ import annotations
+
+import argparse
+import html as html_mod
+import importlib.util
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+VIDEO_EXTS = {".mp4", ".m4v", ".webm", ".mov", ".mkv", ".flv", ".avi", ".ts", ".wmv"}
+TIMEOUT = 30
+MAX_HTML_BYTES = 2 * 1024 * 1024
+
+
+def make_request(url: str, referer: str | None = None, extra: dict | None = None) -> urllib.request.Request:
+    """构造带浏览器请求头的 Request，防盗链站点通常需要 Referer。"""
+    headers = {
+        "User-Agent": UA,
+        "Accept": "*/*",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    }
+    ref = referer or f"{urllib.parse.urlparse(url).scheme}://{urllib.parse.urlparse(url).netloc}/"
+    if ref and ref != "/":
+        headers["Referer"] = ref
+    if extra:
+        headers.update(extra)
+    return urllib.request.Request(url, headers=headers)
+
+
+def open_url(url: str, referer: str | None = None, extra: dict | None = None, timeout: int = TIMEOUT):
+    """打开 URL 并返回响应对象。"""
+    return urllib.request.urlopen(make_request(url, referer, extra), timeout=timeout)
+
+
+def format_size(n: int | float) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.1f} {unit}" if unit != "B" else f"{int(n)} B"
+        n /= 1024
+    return f"{n:.1f} GB"
+
+
+def sanitize_filename(name: str, default: str = "video") -> str:
+    """清理文件名中的非法字符，避免 Windows / macOS 保存失败。"""
+    name = urllib.parse.unquote(name).strip()
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)
+    name = re.sub(r"\s+", " ", name).strip(" .")
+    if len(name) > 120:
+        stem, dot, ext = name.rpartition(".")
+        name = (stem[: 120 - len(ext) - 1] + dot + ext) if dot else name[:120]
+    return name or default
+
+
+def guess_ext(content_type: str, url: str) -> str:
+    ext = Path(urllib.parse.urlparse(url).path).suffix.lower()
+    if ext in VIDEO_EXTS or ext == ".m3u8":
+        return ext
+    ct = content_type.lower()
+    if "mpegurl" in ct:
+        return ".m3u8"
+    mapping = {
+        "video/mp4": ".mp4",
+        "video/webm": ".webm",
+        "video/quicktime": ".mov",
+        "video/x-matroska": ".mkv",
+        "video/x-flv": ".flv",
+        "video/mp2t": ".ts",
+        "video/x-msvideo": ".avi",
+    }
+    for key, value in mapping.items():
+        if key in ct:
+            return value
+    return ".mp4"
+
+
+def name_from_headers(url: str, headers, content_type: str) -> str:
+    """依次从 Content-Disposition、URL 路径推断文件名。"""
+    cd = headers.get("Content-Disposition", "")
+    m = re.search(r"filename\*\s*=\s*(?:UTF-8'')?([^;]+)", cd, re.I)
+    if m:
+        return sanitize_filename(m.group(1).strip('"'))
+    m = re.search(r'filename\s*=\s*"?([^";]+)"?', cd, re.I)
+    if m:
+        return sanitize_filename(m.group(1))
+    basename = Path(urllib.parse.urlparse(url).path).name
+    if basename and Path(basename).suffix.lower() in VIDEO_EXTS:
+        return sanitize_filename(basename)
+    return sanitize_filename("video" + guess_ext(content_type, url))
+
+
+class Progress:
+    """简单的终端进度显示，节流刷新，不刷屏。"""
+
+    def __init__(self, total: int | None):
+        self.total = total
+        self.done = 0
+        self.last = 0.0
+
+    def advance(self, chunk: int, force: bool = False) -> None:
+        self.done += chunk
+        now = time.monotonic()
+        if not force and now - self.last < 0.2:
+            return
+        self.last = now
+        if self.total and self.total > 0:
+            pct = min(100.0, self.done / self.total * 100)
+            print(f"\r  进度 {pct:5.1f}%  {format_size(self.done)} / {format_size(self.total)}", end="", flush=True)
+        else:
+            print(f"\r  已下载 {format_size(self.done)}", end="", flush=True)
+
+    def finish(self) -> None:
+        if self.total and self.total > 0:
+            self.done = max(self.done, self.total)
+        self.advance(0, force=True)
+        print(f"\r  完成，共 {format_size(self.done)}" + " " * 20, flush=True)
+
+
+def download_direct(url: str, out_path: Path, referer: str | None = None, resp=None) -> Path:
+    """流式下载直链视频，支持服务器允许时的断点续传。"""
+    if resp is None:
+        resp = open_url(url, referer)
+    content_type = resp.headers.get("Content-Type", "")
+    if "text/html" in content_type.lower() and out_path.suffix.lower() in VIDEO_EXTS:
+        # 有些站点对无效直链返回 HTML 错误页，避免把网页存成 .mp4
+        raise RuntimeError("该地址返回的不是视频文件（是网页），请确认是否为视频直链")
+
+    total = int(resp.headers.get("Content-Length") or 0)
+    existing = out_path.stat().st_size if out_path.exists() else 0
+    mode = "wb"
+    if existing > 0 and resp.status == 200 and total > 0:
+        if existing == total:
+            print(f"  文件已存在且完整，跳过：{out_path}")
+            resp.close()
+            return out_path
+        # 尝试断点续传
+        resp.close()
+        try:
+            resumed = open_url(url, referer, {"Range": f"bytes={existing}-"})
+            if resumed.status == 206:
+                resp = resumed
+                cr_total = resp.headers.get("Content-Range", "").split("/")[-1]
+                total = int(cr_total) if cr_total.isdigit() else existing + int(resp.headers.get("Content-Length") or 0)
+                mode = "ab"
+                print(f"  检测到已有 {format_size(existing)}，从断点继续下载")
+            else:
+                resumed.close()
+                resp = open_url(url, referer)
+                total = int(resp.headers.get("Content-Length") or 0)
+        except urllib.error.HTTPError:
+            resp = open_url(url, referer)
+            total = int(resp.headers.get("Content-Length") or 0)
+
+    print(f"  开始下载：{out_path.name}" + (f"（{format_size(total)}）" if total else ""))
+    bar = Progress(existing if mode == "ab" else 0)
+    # 让进度百分比按总大小计算
+    if total:
+        bar.done = existing if mode == "ab" else 0
+        bar.total = total
+    with out_path.open(mode) as f:
+        while True:
+            chunk = resp.read(256 * 1024)
+            if not chunk:
+                break
+            f.write(chunk)
+            bar.advance(len(chunk))
+    resp.close()
+    bar.finish()
+    return out_path
+
+
+def fetch_text(url: str, referer: str | None = None) -> str:
+    with open_url(url, referer) as resp:
+        raw = resp.read(MAX_HTML_BYTES)
+    return raw.decode("utf-8", errors="replace").lstrip("\ufeff")
+
+
+def is_hls(url: str, content_type: str = "", head: bytes = b"") -> bool:
+    path = urllib.parse.urlparse(url).path.lower()
+    return (
+        path.endswith(".m3u8")
+        or "mpegurl" in content_type.lower()
+        or head.lstrip().startswith(b"#EXTM3U")
+    )
+
+
+def pick_variant(text: str, base_url: str, referer: str | None) -> str | None:
+    """master playlist 里挑带宽最高的一条子流。"""
+    candidates = []
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("#EXT-X-STREAM-INF:"):
+            m = re.search(r"BANDWIDTH=(\d+)", line)
+            bandwidth = int(m.group(1)) if m else 0
+            for nxt in lines[i + 1 :]:
+                if nxt.strip() and not nxt.startswith("#"):
+                    candidates.append((bandwidth, urllib.parse.urljoin(base_url, nxt.strip())))
+                    break
+    if not candidates:
+        return None
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    print(f"  检测到 {len(candidates)} 个画质档位，选用最高码率的一档")
+    return candidates[0][1]
+
+
+def parse_media_playlist(text: str, base_url: str) -> tuple[str | None, dict | None, list[str]]:
+    """解析 media playlist：init 段、AES-128 密钥信息、分片地址列表。"""
+    init_url = None
+    key = None
+    segments: list[str] = []
+    media_sequence = 0
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#EXT-X-MEDIA-SEQUENCE:"):
+            media_sequence = int(line.split(":", 1)[1])
+        elif line.startswith("#EXT-X-MAP:"):
+            m = re.search(r'URI="([^"]+)"', line)
+            if m:
+                init_url = urllib.parse.urljoin(base_url, m.group(1))
+        elif line.startswith("#EXT-X-KEY:") and "METHOD=AES-128" in line:
+            uri = re.search(r'URI="([^"]+)"', line)
+            iv = re.search(r'IV=0x([0-9a-fA-F]+)', line)
+            key = {
+                "uri": urllib.parse.urljoin(base_url, uri.group(1)) if uri else base_url,
+                "iv_base": int(iv.group(1), 16) if iv else media_sequence,
+                "iv_explicit": bool(iv),
+                "method": "AES-128",
+            }
+        elif line and not line.startswith("#"):
+            segments.append(urllib.parse.urljoin(base_url, line))
+    return init_url, key, segments
+
+
+def decrypt_aes(data: bytes, key_bytes: bytes, iv: bytes) -> bytes:
+    """用 cryptography 解密 AES-128-CBC；未安装时给出明确提示。"""
+    try:
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+        from cryptography.hazmat.primitives.padding import PKCS7
+    except ImportError as exc:
+        raise RuntimeError("该 m3u8 使用 AES-128 加密，请安装 ffmpeg 或执行 pip install cryptography") from exc
+    padder = PKCS7(128).unpadder()
+    decipher = Cipher(algorithms.AES(key_bytes), modes.CBC(iv)).decryptor()
+    return padder.update(decipher.update(data) + decipher.finalize()) + padder.finalize()
+
+
+def download_hls_ffmpeg(url: str, out_path: Path, referer: str | None) -> bool:
+    """优先交给 ffmpeg 处理 m3u8（兼容性最好）。返回是否成功。"""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return False
+    headers = f"User-Agent: {UA}\r\nReferer: {referer or urllib.parse.urlparse(url).netloc}\r\n"
+    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+           "-headers", headers, "-i", url, "-c", "copy", "-bsf:a", "aac_adtstoasc", str(out_path)]
+    print("  使用 ffmpeg 下载并合并 m3u8...")
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        print(f"  ffmpeg 失败：{result.stderr.strip()[:300]}，改用纯 Python 方式")
+        return False
+    return True
+
+
+def download_hls(url: str, out_path: Path, referer: str | None = None, headers=None, depth: int = 0) -> Path:
+    """下载 HLS(m3u8)：先尝试 ffmpeg，否则用标准库逐段拉取并合并。"""
+    if depth > 3:
+        raise RuntimeError("m3u8 嵌套层数过深，已停止")
+    if download_hls_ffmpeg(url, out_path, referer):
+        print(f"  已保存：{out_path}（{format_size(out_path.stat().st_size)}）")
+        return out_path
+
+    text = fetch_text(url, referer)
+    variant = pick_variant(text, url, referer)
+    if variant:
+        return download_hls(variant, out_path, referer, headers, depth + 1)
+
+    init_url, key_info, segments = parse_media_playlist(text, url)
+    if not segments:
+        raise RuntimeError("m3u8 里没有找到可下载的分片地址")
+
+    key_bytes = None
+    if key_info:
+        with open_url(key_info["uri"], referer) as kr:
+            key_bytes = kr.read(16)
+
+    print(f"  共 {len(segments)} 个分片，开始逐段下载并合并...")
+    with out_path.open("wb") as out:
+        if init_url:
+            out.write(open_url(init_url, referer).read())
+        for idx, seg_url in enumerate(segments, 1):
+            data = None
+            for attempt in range(3):
+                try:
+                    with open_url(seg_url, referer) as sr:
+                        data = sr.read()
+                    break
+                except (urllib.error.URLError, TimeoutError, OSError):
+                    if attempt == 2:
+                        raise
+                    time.sleep(0.5)
+            if key_bytes:
+                iv = (
+                    key_info["iv_base"].to_bytes(16, "big")
+                    if key_info["iv_explicit"]
+                    else (key_info["iv_base"] + idx - 1).to_bytes(16, "big")
+                )
+                data = decrypt_aes(data, key_bytes, iv)
+            out.write(data)
+            print(f"\r  分片 {idx}/{len(segments)}  已写入 {format_size(out.tell())}", end="", flush=True)
+    print()
+    print(f"  已保存：{out_path}（{format_size(out_path.stat().st_size)}）")
+    return out_path
+
+
+def try_ytdlp(url: str, out_dir: Path) -> bool:
+    """若安装了 yt-dlp，交给它处理平台网页。返回是否成功下载。"""
+    has_cli = shutil.which("yt-dlp") is not None
+    has_mod = importlib.util.find_spec("yt_dlp") is not None
+    if not (has_cli or has_mod):
+        return False
+    cmd = ([shutil.which("yt-dlp")] if has_cli else [sys.executable, "-m", "yt_dlp"])
+    cmd += ["--no-playlist", "-o", str(out_dir / "%(title).120s.%(ext)s"), url]
+    before = {p.name for p in out_dir.iterdir() if p.is_file()}
+    print("  识别为视频平台页面，调用 yt-dlp 解析...")
+    result = subprocess.run(cmd)
+    after = {
+        p.name for p in out_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in VIDEO_EXTS
+    }
+    return result.returncode == 0 and bool(after - before)
+
+
+def extract_media_links(page_html: str, page_url: str) -> list[str]:
+    """从网页源码里捞 mp4 / m3u8 等媒体直链。"""
+    raw = page_html.replace("\\u0026", "&").replace("\\/", "/")
+    raw = html_mod.unescape(raw)
+    pattern = re.compile(
+        r'https?://[^\s"\'<>\\]+?\.(?:mp4|m4v|webm|mov|mkv|m3u8)(?:\?[^\s"\'<>\\]*)?',
+        re.I,
+    )
+    found = []
+    for link in pattern.findall(raw):
+        if link not in found:
+            found.append(link)
+    for m in re.finditer(r'<(?:source|video)[^>]+src=["\']([^"\']+)["\']', raw, re.I):
+        link = urllib.parse.urljoin(page_url, html_mod.unescape(m.group(1)))
+        if link not in found:
+            found.append(link)
+    return found
+
+
+def download(url: str, out_dir: Path, filename: str | None = None, referer: str | None = None, depth: int = 0) -> Path:
+    """主流程：自动判断直链 / m3u8 / 网页，并保存到 out_dir。"""
+    if depth > 2:
+        raise RuntimeError("跳转层数过多，未能定位到视频文件")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    print(f"\n地址：{url}")
+    print(f"目录：{out_dir}")
+
+    try:
+        resp = open_url(url, referer)
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"请求失败：HTTP {exc.code} {exc.reason}") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"无法连接：{exc.reason}") from exc
+
+    final_url = resp.geturl()
+    content_type = resp.headers.get("Content-Type", "")
+    head = resp.read(512)
+    resp.close()
+
+    # 1) HLS
+    if is_hls(final_url, content_type, head) or head.lstrip().startswith(b"#EXTM3U"):
+        if filename:
+            name = sanitize_filename(filename)
+        else:
+            stem = Path(urllib.parse.urlparse(final_url).path).stem
+            name = sanitize_filename(stem or "video") + ".mp4"
+        return download_hls(final_url, out_dir / name, referer)
+
+    # 2) 视频直链
+    is_video = (
+        "video/" in content_type.lower()
+        or "octet-stream" in content_type.lower()
+        or Path(urllib.parse.urlparse(final_url).path).suffix.lower() in VIDEO_EXTS
+    )
+    if is_video:
+        name = sanitize_filename(filename) if filename else name_from_headers(final_url, {}, content_type)
+        if not Path(name).suffix:
+            name += guess_ext(content_type, final_url)
+        resp = open_url(final_url, referer)
+        return download_direct(final_url, out_dir / name, referer, resp)
+
+    # 3) 网页：先试 yt-dlp，再从源码提取媒体链接
+    if try_ytdlp(final_url, out_dir):
+        return out_dir
+    with open_url(final_url, referer) as page_resp:
+        page_html = page_resp.read(MAX_HTML_BYTES).decode("utf-8", errors="replace")
+    links = extract_media_links(page_html, final_url)
+    if links:
+        print(f"  从网页中找到 {len(links)} 个媒体地址，尝试下载第一个")
+        return download(links[0], out_dir, filename, final_url, depth + 1)
+
+    raise RuntimeError(
+        "没能从该网址解析出视频。若是 B站/YouTube/抖音等平台页面，"
+        "请先执行 pip install yt-dlp 后重试；若是需要登录或签名鉴权的地址，"
+        "请复制浏览器里的视频直链（.mp4 / .m3u8）再运行。"
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="输入视频网址和保存目录，自动下载视频")
+    parser.add_argument("url", nargs="?", help="视频网址（网页地址或 mp4 / m3u8 直链）")
+    parser.add_argument("out_dir", nargs="?", help="文件保存目录")
+    parser.add_argument("--filename", "-f", help="自定义保存的文件名，如 我的视频.mp4")
+    parser.add_argument("--referer", "-r", help="防盗链 Referer，默认取网址所属站点")
+    args = parser.parse_args()
+
+    print("=== 视频下载器 ===")
+    url = (args.url or input("请输入视频网址：")).strip().strip('"\'')
+    out_dir = (args.out_dir or input("请输入保存地址（文件夹路径）：")).strip().strip('"\'')
+    if not url or not out_dir:
+        print("网址和保存地址都不能为空。")
+        sys.exit(1)
+
+    try:
+        download(url, Path(out_dir).expanduser(), args.filename, args.referer)
+    except Exception as exc:  # noqa: BLE001 - 面向终端用户，统一友好报错
+        print(f"\n下载失败：{exc}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
