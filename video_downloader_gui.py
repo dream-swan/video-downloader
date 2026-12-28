@@ -16,11 +16,13 @@ from __future__ import annotations
 import math
 import os
 import queue
+import random
 import subprocess
 import sys
 import threading
 import time
 import tkinter as tk
+from datetime import datetime
 import tkinter.font as tkfont
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -132,6 +134,40 @@ THEME_BY_LABEL = {PALETTES[k]["label"]: k for k in THEME_ORDER}
 THEME_FILE = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "NeonVideo" / "theme.txt"
 THEME = "neon"
 
+# 按本地时间切换流萤主题的问候语：(起始时, 结束时, 问候, 时段意境)
+GREETING_SLOTS = (
+    (5, 11, "早上好", "晨光正好"),
+    (11, 14, "中午好", "日色正暖"),
+    (14, 18, "下午好", "午后风轻"),
+    (18, 23, "晚上好", "暮色渐起"),
+    (23, 5, "晚安", "夜色正好"),
+)
+
+
+def current_greeting(now: datetime | None = None) -> tuple[str, str]:
+    """按小时返回流萤问候语与对应标语意境。"""
+    hour = (now or datetime.now()).hour
+    for start, end, word, mood in GREETING_SLOTS:
+        if start < end and start <= hour < end:
+            return word, mood
+        if start > end and (hour >= start or hour < end):
+            return word, mood
+    return "晚上好", "暮色渐起"
+
+
+# 流萤经典台词（官方出处见 README）
+# 1~2、4~5：米游社官方 Wiki 开拓任务「上升的一切必将汇合」
+#   https://bbs.mihoyo.com/sr/wiki/content/2803/detail
+# 3：角色 PV「壳中萤火」官方发布文案 / 角色语音「闲谈·火萤」
+#   https://m.bilibili.com/opus/944226415441608708
+FIREFLY_QUOTES = (
+    "愿我们，在清醒的现实再会。",
+    "飞萤扑火，向死而生。",
+    "但在那之前的每一个夜晚，它们的光芒会比星星更耀眼。",
+    "愿你们的「开拓」之旅——永不终结。",
+    "我梦见一片焦土，一株破土而生的新蕊，它迎着朝阳绽放，向我低语呢喃……",
+)
+
 
 def _load_theme() -> str:
     try:
@@ -158,8 +194,23 @@ def set_theme(name: str) -> str:
     global GREEN, AMBER, TEXT, MUTED, WHITE, LOG_TEXT, TITLE_TEXT, SUBTITLE_TEXT, TAGLINE, BANNER
     global GOLD, SEC_SUB
     name = name if name in PALETTES else "neon"
-    p = PALETTES[name]
+    p = dict(PALETTES[name])
     THEME = name
+    if name.startswith("firefly"):
+        word, mood = current_greeting()
+        p["subtitle"] = f"{word}，开拓者"
+        if name == "firefly":
+            p["tagline"] = f"{word}，开拓者  ·  萤火落处，光都被好好收起来"
+            p["banner"] = [
+                "✦   F I R E F L Y   ·   流萤同款   ✦",
+                f"   {word}，开拓者。今天想把哪一段光收好？",
+            ]
+        else:
+            p["tagline"] = f"{mood}  ·  让每一粒萤光，都落在该去的地方"
+            p["banner"] = [
+                "✦   F I R E F L Y   N I G H T   ✦",
+                f"   {mood}，把喜欢的光轻轻收进文件夹吧",
+            ]
     GOLD = p["accent3"]
     SEC_SUB = (blend(p["accent"], p["accent2"], 0.35) if not p["dark"] else p["accent2"]) \
         if p["style"] == "firefly" else p["accent2"]
@@ -593,6 +644,9 @@ class NeonVideoApp:
         self.root.resizable(True, True)
         self._lamp_after: str | None = None
         self._ff_after: str | None = None
+        self._greet_after: str | None = None
+        self._quote_after: str | None = None
+        self._last_quote: str | None = None
         self._set_icon()
         self._apply_ttk_style()
 
@@ -729,14 +783,15 @@ class NeonVideoApp:
             emblem.create_text(s - 5, 6, text="✦", fill=GOLD,
                                font=("Segoe UI Symbol", int(9 * UI_SCALE)), anchor="ne")
             title_text = "F I R E F L Y"
-            sub_text = "  ✦  流萤 · 晚安，开拓者"
+            sub_text = f"  ✦  流萤 · {SUBTITLE_TEXT}"
         else:
             title_text = TITLE_TEXT
             sub_text = ("  //  " if DARK else "  ·  ") + SUBTITLE_TEXT
         tk.Label(title_col, text=title_text, bg=BG, fg=CYAN,
                  font=("Bahnschrift", 30, "bold")).pack(side="left")
-        tk.Label(title_col, text=sub_text, bg=BG, fg=TEXT,
-                 font=("Microsoft YaHei UI", 18, "bold")).pack(side="left", pady=(7, 0))
+        self.sub_title_label = tk.Label(title_col, text=sub_text, bg=BG, fg=TEXT,
+                                        font=("Microsoft YaHei UI", 18, "bold"))
+        self.sub_title_label.pack(side="left", pady=(7, 0))
 
         # 配色切换器
         theme_col = tk.Frame(title_row, bg=BG)
@@ -753,8 +808,9 @@ class NeonVideoApp:
 
         sub_row = tk.Frame(header, bg=BG)
         sub_row.pack(fill="x", pady=(2, 0))
-        tk.Label(sub_row, text=TAGLINE, bg=BG, fg=MUTED,
-                 font=FONT_UI if HUD_STYLE == "firefly" else FONT_MONO).pack(side="left")
+        self.tagline_label = tk.Label(sub_row, text=TAGLINE, bg=BG, fg=MUTED,
+                                      font=FONT_UI if HUD_STYLE == "firefly" else FONT_MONO)
+        self.tagline_label.pack(side="left")
         status_col = tk.Frame(sub_row, bg=BG)
         status_col.pack(side="right")
         self.lamp = tk.Canvas(status_col, width=20, height=20, bg=BG, highlightthickness=0)
@@ -852,8 +908,13 @@ class NeonVideoApp:
                                font=FONT_MONO, anchor="w", justify="left", wraplength=420)
         self.detail.pack(fill="x", pady=(0, 10))
 
-        tk.Label(rbody, text=f"{sec_pfx}04  //  终端输出", bg=PANEL, fg=CYAN,
-                 font=("Microsoft YaHei UI", 14, "bold"), anchor="w").pack(fill="x", pady=(0, 6))
+        sec04 = tk.Frame(rbody, bg=PANEL)
+        sec04.pack(fill="x", pady=(0, 6))
+        tk.Label(sec04, text=f"{sec_pfx}04  //  终端输出", bg=PANEL, fg=CYAN,
+                 font=("Microsoft YaHei UI", 14, "bold"), anchor="w").pack(side="left")
+        if HUD_STYLE == "firefly":
+            NeonButton(sec04, "✦ 换一句", command=self._show_quote,
+                       accent=SEC_SUB, width=106, height=30).pack(side="right")
         log_wrap = tk.Frame(rbody, bg=LINE, padx=1, pady=1)
         log_wrap.pack(fill="both", expand=True)
         self.log = tk.Text(log_wrap, bg=BG_DEEP, fg=LOG_TEXT, font=FONT_MONO,
@@ -866,17 +927,58 @@ class NeonVideoApp:
         self.log.tag_configure("warn", foreground=AMBER)
         self.log.tag_configure("dim", foreground=MUTED)
         self.log.tag_configure("info", foreground=LOG_TEXT)
+        self.log.tag_configure("quote", foreground=GOLD if DARK else blend(GOLD, TEXT, 0.58))
 
         # 底部引擎状态栏
         footer = tk.Frame(outer, bg=BG)
         footer.pack(fill="x", padx=18, pady=(0, 10))
         self.engine_label = tk.Label(footer, text="", bg=BG, fg=MUTED, font=FONT_MONO, anchor="w")
         self.engine_label.pack(side="left")
-        tk.Label(footer, text=f"仅供保存您有权保存的内容  ·  {TITLE_TEXT} v1.3",
+        tk.Label(footer, text=f"仅供保存您有权保存的内容  ·  {TITLE_TEXT} v1.4",
                  bg=BG, fg=MUTED, font=FONT_MONO).pack(side="right")
 
         if start_anim:
             self._animate_lamp()
+            self._schedule_timers()
+
+    def _schedule_timers(self):
+        """按分钟检查时段问候；流萤主题定时随机换一句台词。"""
+        for attr in ("_greet_after", "_quote_after"):
+            after_id = getattr(self, attr, None)
+            if after_id:
+                try:
+                    self.root.after_cancel(after_id)
+                except tk.TclError:
+                    pass
+                setattr(self, attr, None)
+        self._greet_after = self.root.after(60000, self._refresh_greeting)
+        if HUD_STYLE == "firefly":
+            self._quote_after = self.root.after(60000, self._auto_quote)
+
+    def _refresh_greeting(self):
+        word, _mood = current_greeting()
+        if THEME.startswith("firefly") and f"{word}，开拓者" != SUBTITLE_TEXT:
+            set_theme(THEME)
+            prefix = "  ✦  流萤 · " if HUD_STYLE == "firefly" else ("  //  " if DARK else "  ·  ")
+            self.root.title(f"{TITLE_TEXT}  //  {SUBTITLE_TEXT}")
+            self.sub_title_label.configure(text=prefix + SUBTITLE_TEXT)
+            self.tagline_label.configure(text=TAGLINE)
+            self._log(f"  ✦  时段问候已更新：{SUBTITLE_TEXT}", "sys")
+        self._schedule_timers()
+
+    def _auto_quote(self):
+        self._show_quote()
+        if HUD_STYLE == "firefly":
+            self._quote_after = self.root.after(60000, self._auto_quote)
+
+    def _show_quote(self, _event=None):
+        """流萤主题：随机展示一句官方台词，不与上一句重复。"""
+        if HUD_STYLE != "firefly":
+            return
+        choices = [q for q in FIREFLY_QUOTES if q != self._last_quote] or list(FIREFLY_QUOTES)
+        quote = random.choice(choices)
+        self._last_quote = quote
+        self._log(f"  ✦  流萤：{quote}", "quote")
 
     def _animate_lamp(self):
         t = (time.monotonic() * 1.6) % 2
@@ -906,7 +1008,7 @@ class NeonVideoApp:
             self._ff_after = None
 
     def _cancel_animations(self):
-        for attr in ("_lamp_after", "_ff_after"):
+        for attr in ("_lamp_after", "_ff_after", "_greet_after", "_quote_after"):
             after_id = getattr(self, attr, None)
             if after_id:
                 try:
@@ -954,6 +1056,7 @@ class NeonVideoApp:
         self._draw_bg()
         self._build_ui(start_anim=False)
         self._animate_lamp()
+        self._schedule_timers()
 
         for attr, value in state.items():
             if attr in ("url", "out_dir", "filename", "cookie_file", "raw_cookie", "referer", "ua"):
@@ -1005,10 +1108,11 @@ class NeonVideoApp:
     def _print_banner(self, note: str | None = None):
         for line in BANNER:
             self._log(line, "sys")
-        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.3", "ok")
+        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.4", "ok")
         self._log("  在左侧输入视频网址与保存目录，点击「开始捕获」；右上角可随时切换配色", "dim")
         if note:
             self._log(note, "sys")
+        self._show_quote()
 
     def _log(self, text: str, tag: str = "info", record: bool = True):
         if record:
