@@ -6,3 +6,6 @@ dist/
 *.spec
 gui_preview.png
 exe_preview.png
+theme_*.png
+_test_out/
+dist_new/
