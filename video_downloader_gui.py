@@ -934,7 +934,7 @@ class NeonVideoApp:
         footer.pack(fill="x", padx=18, pady=(0, 10))
         self.engine_label = tk.Label(footer, text="", bg=BG, fg=MUTED, font=FONT_MONO, anchor="w")
         self.engine_label.pack(side="left")
-        tk.Label(footer, text=f"仅供保存您有权保存的内容  ·  {TITLE_TEXT} v1.4",
+        tk.Label(footer, text=f"仅供保存您有权保存的内容  ·  {TITLE_TEXT} v1.5",
                  bg=BG, fg=MUTED, font=FONT_MONO).pack(side="right")
 
         if start_anim:
@@ -972,13 +972,33 @@ class NeonVideoApp:
             self._quote_after = self.root.after(60000, self._auto_quote)
 
     def _show_quote(self, _event=None):
-        """流萤主题：随机展示一句官方台词，不与上一句重复。"""
+        """流萤主题：随机换一句官方台词，原地覆写上一句，不与上一句重复。"""
         if HUD_STYLE != "firefly":
             return
         choices = [q for q in FIREFLY_QUOTES if q != self._last_quote] or list(FIREFLY_QUOTES)
         quote = random.choice(choices)
         self._last_quote = quote
-        self._log(f"  ✦  流萤：{quote}", "quote")
+
+        for i, (_text, tag) in enumerate(self.log_lines):
+            if tag == "quote":
+                self.log_lines[i] = (quote, "quote")
+                break
+        else:
+            self.log_lines.append((quote, "quote"))
+
+        self.log.configure(state="normal")
+        ranges = self.log.tag_ranges("quote")
+        if ranges:
+            start = str(ranges[0])
+            end = self.log.index(f"{ranges[-1]} lineend +1c")
+            last = self.log.index("end")
+            if self.log.compare(end, ">", last):
+                end = last
+            self.log.replace(start, end, quote + "\n", "quote")
+        else:
+            self.log.insert("end", quote + "\n", "quote")
+        self.log.see("end")
+        self.log.configure(state="disabled")
 
     def _animate_lamp(self):
         t = (time.monotonic() * 1.6) % 2
@@ -1108,7 +1128,7 @@ class NeonVideoApp:
     def _print_banner(self, note: str | None = None):
         for line in BANNER:
             self._log(line, "sys")
-        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.4", "ok")
+        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.5", "ok")
         self._log("  在左侧输入视频网址与保存目录，点击「开始捕获」；右上角可随时切换配色", "dim")
         if note:
             self._log(note, "sys")
