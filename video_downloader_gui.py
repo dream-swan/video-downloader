@@ -132,7 +132,7 @@ PALETTES = {
 THEME_ORDER = ("neon", "fresh", "tech", "vivid", "firefly", "firefly_night")
 THEME_BY_LABEL = {PALETTES[k]["label"]: k for k in THEME_ORDER}
 THEME_FILE = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "NeonVideo" / "theme.txt"
-THEME = "neon"
+THEME = "firefly_night"
 
 # 按本地时间切换流萤主题的问候语：(起始时, 结束时, 问候, 时段意境)
 GREETING_SLOTS = (
@@ -176,7 +176,7 @@ def _load_theme() -> str:
             return name
     except OSError:
         pass
-    return "neon"
+    return "firefly_night"
 
 
 def _save_theme(name: str):
@@ -633,13 +633,13 @@ class NeonVideoApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title(f"{TITLE_TEXT}  //  {SUBTITLE_TEXT}")
-        win_w, win_h = int(1280 * UI_SCALE), int(660 * UI_SCALE)
+        win_w, win_h = int(1120 * UI_SCALE), int(660 * UI_SCALE)
         screen_w = self.root.winfo_screenwidth()
         screen_h = self.root.winfo_screenheight()
         pos_x = max(0, (screen_w - win_w) // 2)
         pos_y = max(0, (screen_h - win_h) // 2 - int(20 * UI_SCALE))
         self.root.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
-        self.root.minsize(int(1120 * UI_SCALE), int(620 * UI_SCALE))
+        self.root.minsize(int(1000 * UI_SCALE), int(600 * UI_SCALE))
         self.root.configure(bg=BG)
         self.root.resizable(True, True)
         self._lamp_after: str | None = None
@@ -913,8 +913,20 @@ class NeonVideoApp:
         tk.Label(sec04, text=f"{sec_pfx}04  //  终端输出", bg=PANEL, fg=CYAN,
                  font=("Microsoft YaHei UI", 14, "bold"), anchor="w").pack(side="left")
         if HUD_STYLE == "firefly":
-            NeonButton(sec04, "✦ 换一句", command=self._show_quote,
+            NeonButton(sec04, "✦ 换一句", command=self._next_quote,
                        accent=SEC_SUB, width=106, height=30).pack(side="right")
+            # 流萤台词单独占一行，与终端日志完全隔开
+            quote_wrap = tk.Frame(rbody, bg=LINE, padx=1, pady=1)
+            quote_wrap.pack(fill="x", pady=(0, 6))
+            self.quote_label = tk.Label(
+                quote_wrap, text="", bg=BG_DEEP,
+                fg=GOLD if DARK else blend(GOLD, TEXT, 0.58),
+                font=("Microsoft YaHei UI", 12), anchor="w", justify="left",
+                wraplength=420, padx=10, pady=7,
+            )
+            self.quote_label.pack(fill="x")
+        else:
+            self.quote_label = None
         log_wrap = tk.Frame(rbody, bg=LINE, padx=1, pady=1)
         log_wrap.pack(fill="both", expand=True)
         self.log = tk.Text(log_wrap, bg=BG_DEEP, fg=LOG_TEXT, font=FONT_MONO,
@@ -927,14 +939,13 @@ class NeonVideoApp:
         self.log.tag_configure("warn", foreground=AMBER)
         self.log.tag_configure("dim", foreground=MUTED)
         self.log.tag_configure("info", foreground=LOG_TEXT)
-        self.log.tag_configure("quote", foreground=GOLD if DARK else blend(GOLD, TEXT, 0.58))
 
         # 底部引擎状态栏
         footer = tk.Frame(outer, bg=BG)
         footer.pack(fill="x", padx=18, pady=(0, 10))
         self.engine_label = tk.Label(footer, text="", bg=BG, fg=MUTED, font=FONT_MONO, anchor="w")
         self.engine_label.pack(side="left")
-        tk.Label(footer, text=f"仅供保存您有权保存的内容  ·  {TITLE_TEXT} v1.5",
+        tk.Label(footer, text=f"仅供保存您有权保存的内容  ·  {TITLE_TEXT} v1.6",
                  bg=BG, fg=MUTED, font=FONT_MONO).pack(side="right")
 
         if start_anim:
@@ -967,38 +978,25 @@ class NeonVideoApp:
         self._schedule_timers()
 
     def _auto_quote(self):
-        self._show_quote()
+        self._next_quote()
         if HUD_STYLE == "firefly":
             self._quote_after = self.root.after(60000, self._auto_quote)
 
-    def _show_quote(self, _event=None):
-        """流萤主题：随机换一句官方台词，原地覆写上一句，不与上一句重复。"""
-        if HUD_STYLE != "firefly":
+    def _show_quote(self):
+        """把当前台词显示在专属行，不写入日志、不影响日志滚动位置。"""
+        if self.quote_label is None:
+            return
+        if self._last_quote is None:
+            self._last_quote = random.choice(FIREFLY_QUOTES)
+        self.quote_label.configure(text=self._last_quote)
+
+    def _next_quote(self, _event=None):
+        """点击「换一句」或定时刷新：随机换一句覆写专属行，日志保持不变。"""
+        if HUD_STYLE != "firefly" or self.quote_label is None:
             return
         choices = [q for q in FIREFLY_QUOTES if q != self._last_quote] or list(FIREFLY_QUOTES)
-        quote = random.choice(choices)
-        self._last_quote = quote
-
-        for i, (_text, tag) in enumerate(self.log_lines):
-            if tag == "quote":
-                self.log_lines[i] = (quote, "quote")
-                break
-        else:
-            self.log_lines.append((quote, "quote"))
-
-        self.log.configure(state="normal")
-        ranges = self.log.tag_ranges("quote")
-        if ranges:
-            start = str(ranges[0])
-            end = self.log.index(f"{ranges[-1]} lineend +1c")
-            last = self.log.index("end")
-            if self.log.compare(end, ">", last):
-                end = last
-            self.log.replace(start, end, quote + "\n", "quote")
-        else:
-            self.log.insert("end", quote + "\n", "quote")
-        self.log.see("end")
-        self.log.configure(state="disabled")
+        self._last_quote = random.choice(choices)
+        self.quote_label.configure(text=self._last_quote)
 
     def _animate_lamp(self):
         t = (time.monotonic() * 1.6) % 2
@@ -1128,7 +1126,7 @@ class NeonVideoApp:
     def _print_banner(self, note: str | None = None):
         for line in BANNER:
             self._log(line, "sys")
-        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.5", "ok")
+        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.6", "ok")
         self._log("  在左侧输入视频网址与保存目录，点击「开始捕获」；右上角可随时切换配色", "dim")
         if note:
             self._log(note, "sys")
