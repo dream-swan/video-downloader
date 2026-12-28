@@ -15,14 +15,20 @@
   python video_downloader.py
   python video_downloader.py <视频网址> <保存目录>
   python video_downloader.py <视频网址> <保存目录> --filename 我的视频.mp4
-  python video_downloader.py <视频网址> <保存目录> --referer https://example.com/
+  python video_downloader.py <视频网址> <保存目录> --cookies-from-browser edge
+  python video_downloader.py <视频网址> <保存目录> --cookies cookies.txt --referer https://example.com/
+
+平台网页默认取最高画质（最高码率视频 + 最佳音频），传入登录 cookie 后
+可下载 4K / 1080P 高码率等需要登录的档位。
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import argparse
 import html as html_mod
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -43,24 +49,60 @@ TIMEOUT = 30
 MAX_HTML_BYTES = 2 * 1024 * 1024
 
 
-def make_request(url: str, referer: str | None = None, extra: dict | None = None) -> urllib.request.Request:
-    """构造带浏览器请求头的 Request，防盗链站点通常需要 Referer。"""
-    headers = {
-        "User-Agent": UA,
-        "Accept": "*/*",
-        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-    }
-    ref = referer or f"{urllib.parse.urlparse(url).scheme}://{urllib.parse.urlparse(url).netloc}/"
-    if ref and ref != "/":
-        headers["Referer"] = ref
-    if extra:
-        headers.update(extra)
-    return urllib.request.Request(url, headers=headers)
+@dataclass
+class RequestConfig:
+    """一次下载任务共享的请求配置：Cookie / User-Agent / Referer。"""
+
+    cookie: str | None = None
+    user_agent: str = UA
+    referer: str | None = None
+
+    def headers(self, url: str, extra: dict | None = None) -> dict[str, str]:
+        parsed = urllib.parse.urlparse(url)
+        headers = {
+            "User-Agent": self.user_agent,
+            "Accept": "*/*",
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+        }
+        ref = self.referer or f"{parsed.scheme}://{parsed.netloc}/"
+        if ref and ref != "/":
+            headers["Referer"] = ref
+        if self.cookie:
+            headers["Cookie"] = self.cookie
+        if extra:
+            headers.update(extra)
+        return headers
 
 
-def open_url(url: str, referer: str | None = None, extra: dict | None = None, timeout: int = TIMEOUT):
+def make_request(url: str, cfg: RequestConfig | None = None, extra: dict | None = None) -> urllib.request.Request:
+    """构造带浏览器请求头的 Request，防盗链站点通常需要 Referer 与 Cookie。"""
+    config = cfg or RequestConfig()
+    return urllib.request.Request(url, headers=config.headers(url, extra))
+
+
+def open_url(url: str, cfg: RequestConfig | None = None, extra: dict | None = None, timeout: int = TIMEOUT):
     """打开 URL 并返回响应对象。"""
-    return urllib.request.urlopen(make_request(url, referer, extra), timeout=timeout)
+    return urllib.request.urlopen(make_request(url, cfg, extra), timeout=timeout)
+
+
+def load_cookie_header(cookie_file: str, url: str) -> str:
+    """从 Netscape 格式 cookies.txt 里挑出匹配目标域名的 Cookie 请求头。"""
+    host = urllib.parse.urlparse(url).hostname or ""
+    parts: list[str] = []
+    with Path(cookie_file).open("r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split("\t")
+            if len(fields) < 7:
+                continue
+            domain, _, path, _, _, name, value = fields[:7]
+            domain = domain.lstrip(".")
+            if host == domain or host.endswith("." + domain):
+                if path == "/" or urllib.parse.urlparse(url).path.startswith(path):
+                    parts.append(f"{name}={value}")
+    return "; ".join(parts)
 
 
 def format_size(n: int | float) -> str:
@@ -146,10 +188,10 @@ class Progress:
         print(f"\r  完成，共 {format_size(self.done)}" + " " * 20, flush=True)
 
 
-def download_direct(url: str, out_path: Path, referer: str | None = None, resp=None) -> Path:
+def download_direct(url: str, out_path: Path, cfg: RequestConfig | None = None, resp=None) -> Path:
     """流式下载直链视频，支持服务器允许时的断点续传。"""
     if resp is None:
-        resp = open_url(url, referer)
+        resp = open_url(url, cfg)
     content_type = resp.headers.get("Content-Type", "")
     if "text/html" in content_type.lower() and out_path.suffix.lower() in VIDEO_EXTS:
         # 有些站点对无效直链返回 HTML 错误页，避免把网页存成 .mp4
@@ -166,7 +208,7 @@ def download_direct(url: str, out_path: Path, referer: str | None = None, resp=N
         # 尝试断点续传
         resp.close()
         try:
-            resumed = open_url(url, referer, {"Range": f"bytes={existing}-"})
+            resumed = open_url(url, cfg, {"Range": f"bytes={existing}-"})
             if resumed.status == 206:
                 resp = resumed
                 cr_total = resp.headers.get("Content-Range", "").split("/")[-1]
@@ -175,10 +217,10 @@ def download_direct(url: str, out_path: Path, referer: str | None = None, resp=N
                 print(f"  检测到已有 {format_size(existing)}，从断点继续下载")
             else:
                 resumed.close()
-                resp = open_url(url, referer)
+                resp = open_url(url, cfg)
                 total = int(resp.headers.get("Content-Length") or 0)
         except urllib.error.HTTPError:
-            resp = open_url(url, referer)
+            resp = open_url(url, cfg)
             total = int(resp.headers.get("Content-Length") or 0)
 
     print(f"  开始下载：{out_path.name}" + (f"（{format_size(total)}）" if total else ""))
@@ -199,8 +241,8 @@ def download_direct(url: str, out_path: Path, referer: str | None = None, resp=N
     return out_path
 
 
-def fetch_text(url: str, referer: str | None = None) -> str:
-    with open_url(url, referer) as resp:
+def fetch_text(url: str, cfg: RequestConfig | None = None) -> str:
+    with open_url(url, cfg) as resp:
         raw = resp.read(MAX_HTML_BYTES)
     return raw.decode("utf-8", errors="replace").lstrip("\ufeff")
 
@@ -214,7 +256,7 @@ def is_hls(url: str, content_type: str = "", head: bytes = b"") -> bool:
     )
 
 
-def pick_variant(text: str, base_url: str, referer: str | None) -> str | None:
+def pick_variant(text: str, base_url: str, cfg: RequestConfig | None = None) -> str | None:
     """master playlist 里挑带宽最高的一条子流。"""
     candidates = []
     lines = text.splitlines()
@@ -273,12 +315,14 @@ def decrypt_aes(data: bytes, key_bytes: bytes, iv: bytes) -> bytes:
     return padder.update(decipher.update(data) + decipher.finalize()) + padder.finalize()
 
 
-def download_hls_ffmpeg(url: str, out_path: Path, referer: str | None) -> bool:
+def download_hls_ffmpeg(url: str, out_path: Path, cfg: RequestConfig | None) -> bool:
     """优先交给 ffmpeg 处理 m3u8（兼容性最好）。返回是否成功。"""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return False
-    headers = f"User-Agent: {UA}\r\nReferer: {referer or urllib.parse.urlparse(url).netloc}\r\n"
+    config = cfg or RequestConfig()
+    hdrs = config.headers(url)
+    headers = "".join(f"{k}: {v}\r\n" for k, v in hdrs.items())
     cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
            "-headers", headers, "-i", url, "-c", "copy", "-bsf:a", "aac_adtstoasc", str(out_path)]
     print("  使用 ffmpeg 下载并合并 m3u8...")
@@ -289,18 +333,18 @@ def download_hls_ffmpeg(url: str, out_path: Path, referer: str | None) -> bool:
     return True
 
 
-def download_hls(url: str, out_path: Path, referer: str | None = None, headers=None, depth: int = 0) -> Path:
+def download_hls(url: str, out_path: Path, cfg: RequestConfig | None = None, depth: int = 0) -> Path:
     """下载 HLS(m3u8)：先尝试 ffmpeg，否则用标准库逐段拉取并合并。"""
     if depth > 3:
         raise RuntimeError("m3u8 嵌套层数过深，已停止")
-    if download_hls_ffmpeg(url, out_path, referer):
+    if download_hls_ffmpeg(url, out_path, cfg):
         print(f"  已保存：{out_path}（{format_size(out_path.stat().st_size)}）")
         return out_path
 
-    text = fetch_text(url, referer)
-    variant = pick_variant(text, url, referer)
+    text = fetch_text(url, cfg)
+    variant = pick_variant(text, url, cfg)
     if variant:
-        return download_hls(variant, out_path, referer, headers, depth + 1)
+        return download_hls(variant, out_path, cfg, depth + 1)
 
     init_url, key_info, segments = parse_media_playlist(text, url)
     if not segments:
@@ -308,18 +352,18 @@ def download_hls(url: str, out_path: Path, referer: str | None = None, headers=N
 
     key_bytes = None
     if key_info:
-        with open_url(key_info["uri"], referer) as kr:
+        with open_url(key_info["uri"], cfg) as kr:
             key_bytes = kr.read(16)
 
     print(f"  共 {len(segments)} 个分片，开始逐段下载并合并...")
     with out_path.open("wb") as out:
         if init_url:
-            out.write(open_url(init_url, referer).read())
+            out.write(open_url(init_url, cfg).read())
         for idx, seg_url in enumerate(segments, 1):
             data = None
             for attempt in range(3):
                 try:
-                    with open_url(seg_url, referer) as sr:
+                    with open_url(seg_url, cfg) as sr:
                         data = sr.read()
                     break
                 except (urllib.error.URLError, TimeoutError, OSError):
@@ -340,17 +384,94 @@ def download_hls(url: str, out_path: Path, referer: str | None = None, headers=N
     return out_path
 
 
-def try_ytdlp(url: str, out_dir: Path) -> bool:
-    """若安装了 yt-dlp，交给它处理平台网页。返回是否成功下载。"""
+BROWSERS = ("edge", "chrome", "firefox", "chromium", "brave")
+
+
+def build_ytdlp_cmd(
+    url: str,
+    out_dir: Path,
+    cfg: RequestConfig,
+    cookie_file: str | None,
+    cookies_from_browser: str | None,
+    simulate: bool = False,
+) -> list[str]:
+    """拼装 yt-dlp 命令：最高画质 + Cookie / User-Agent / Referer。"""
+    has_cli = shutil.which("yt-dlp") is not None
+    cmd = [shutil.which("yt-dlp")] if has_cli else [sys.executable, "-m", "yt_dlp"]
+    cmd += [
+        "--no-playlist",
+        "-f", "bv*+ba/b",
+        "--merge-output-format", "mp4",
+        "--user-agent", cfg.user_agent,
+    ]
+    if cfg.referer:
+        cmd += ["--referer", cfg.referer]
+    if cfg.cookie:
+        cmd += ["--add-header", f"Cookie: {cfg.cookie}"]
+    if cookie_file:
+        cmd += ["--cookies", cookie_file]
+    elif cookies_from_browser:
+        cmd += ["--cookies-from-browser", cookies_from_browser]
+    if simulate:
+        cmd += ["--simulate", "--no-warnings"]
+    cmd += ["-o", str(out_dir / "%(title).120s.%(ext)s"), url]
+    return cmd
+
+
+def detect_browser_cookie(url: str, out_dir: Path, cfg: RequestConfig, cookie_file: str | None) -> str | None:
+    """自动尝试常用浏览器登录态，选出能拿到最高码率的一家。"""
+    best_bitrate = 0.0
+    best_browser = None
+    for browser in BROWSERS:
+        cmd = build_ytdlp_cmd(url, out_dir, cfg, cookie_file, browser, simulate=True)
+        cmd += ["-J"]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            if result.returncode != 0:
+                continue
+            info = json.loads(result.stdout)
+            bitrate = max((f.get("tbr") or 0) for f in info.get("formats", []))
+            if bitrate > best_bitrate:
+                best_bitrate, best_browser = bitrate, browser
+        except (ValueError, subprocess.TimeoutExpired, OSError):
+            continue
+    if best_browser:
+        print(f"  已读取 {best_browser} 的登录 Cookie（最高可用码率约 {best_bitrate:.0f} kbps）")
+    return best_browser
+
+
+def try_ytdlp(
+    url: str,
+    out_dir: Path,
+    cfg: RequestConfig,
+    cookie_file: str | None = None,
+    cookies_from_browser: str | None = "auto",
+) -> bool:
+    """若安装了 yt-dlp，以最高画质处理平台网页。返回是否成功下载。"""
     has_cli = shutil.which("yt-dlp") is not None
     has_mod = importlib.util.find_spec("yt_dlp") is not None
     if not (has_cli or has_mod):
         return False
-    cmd = ([shutil.which("yt-dlp")] if has_cli else [sys.executable, "-m", "yt_dlp"])
-    cmd += ["--no-playlist", "-o", str(out_dir / "%(title).120s.%(ext)s"), url]
+
+    browser = None
+    if not cookie_file and cookies_from_browser == "auto":
+        browser = detect_browser_cookie(url, out_dir, cfg, None)
+    elif cookies_from_browser and cookies_from_browser != "auto":
+        browser = cookies_from_browser
+
+    cmd = build_ytdlp_cmd(url, out_dir, cfg, cookie_file, browser)
     before = {p.name for p in out_dir.iterdir() if p.is_file()}
-    print("  识别为视频平台页面，调用 yt-dlp 解析...")
+    print("  识别为视频平台页面，按最高画质调用 yt-dlp 解析...")
     result = subprocess.run(cmd)
+    after = {
+        p.name for p in out_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in VIDEO_EXTS
+    }
+    if result.returncode == 0 and (after - before):
+        return True
+    print("  浏览器 Cookie 读取失败或下载中断，尝试不带 Cookie 重试...")
+    fallback = build_ytdlp_cmd(url, out_dir, cfg, None, None)
+    result = subprocess.run(fallback)
     after = {
         p.name for p in out_dir.iterdir()
         if p.is_file() and p.suffix.lower() in VIDEO_EXTS
@@ -377,16 +498,25 @@ def extract_media_links(page_html: str, page_url: str) -> list[str]:
     return found
 
 
-def download(url: str, out_dir: Path, filename: str | None = None, referer: str | None = None, depth: int = 0) -> Path:
+def download(
+    url: str,
+    out_dir: Path,
+    filename: str | None = None,
+    cfg: RequestConfig | None = None,
+    cookie_file: str | None = None,
+    cookies_from_browser: str | None = "auto",
+    depth: int = 0,
+) -> Path:
     """主流程：自动判断直链 / m3u8 / 网页，并保存到 out_dir。"""
     if depth > 2:
         raise RuntimeError("跳转层数过多，未能定位到视频文件")
+    config = cfg or RequestConfig()
     out_dir.mkdir(parents=True, exist_ok=True)
     print(f"\n地址：{url}")
     print(f"目录：{out_dir}")
 
     try:
-        resp = open_url(url, referer)
+        resp = open_url(url, config)
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f"请求失败：HTTP {exc.code} {exc.reason}") from exc
     except urllib.error.URLError as exc:
@@ -404,7 +534,7 @@ def download(url: str, out_dir: Path, filename: str | None = None, referer: str 
         else:
             stem = Path(urllib.parse.urlparse(final_url).path).stem
             name = sanitize_filename(stem or "video") + ".mp4"
-        return download_hls(final_url, out_dir / name, referer)
+        return download_hls(final_url, out_dir / name, config)
 
     # 2) 视频直链
     is_video = (
@@ -416,32 +546,40 @@ def download(url: str, out_dir: Path, filename: str | None = None, referer: str 
         name = sanitize_filename(filename) if filename else name_from_headers(final_url, {}, content_type)
         if not Path(name).suffix:
             name += guess_ext(content_type, final_url)
-        resp = open_url(final_url, referer)
-        return download_direct(final_url, out_dir / name, referer, resp)
+        resp = open_url(final_url, config)
+        return download_direct(final_url, out_dir / name, config, resp)
 
     # 3) 网页：先试 yt-dlp，再从源码提取媒体链接
-    if try_ytdlp(final_url, out_dir):
+    if try_ytdlp(final_url, out_dir, config, cookie_file, cookies_from_browser):
         return out_dir
-    with open_url(final_url, referer) as page_resp:
+    with open_url(final_url, config) as page_resp:
         page_html = page_resp.read(MAX_HTML_BYTES).decode("utf-8", errors="replace")
     links = extract_media_links(page_html, final_url)
     if links:
         print(f"  从网页中找到 {len(links)} 个媒体地址，尝试下载第一个")
-        return download(links[0], out_dir, filename, final_url, depth + 1)
+        return download(links[0], out_dir, filename, config, cookie_file, cookies_from_browser, depth + 1)
 
     raise RuntimeError(
         "没能从该网址解析出视频。若是 B站/YouTube/抖音等平台页面，"
-        "请先执行 pip install yt-dlp 后重试；若是需要登录或签名鉴权的地址，"
-        "请复制浏览器里的视频直链（.mp4 / .m3u8）再运行。"
+        "请先执行 uv tool install yt-dlp 后重试；若是需要登录或签名鉴权的地址，"
+        "请用 --cookies-from-browser 或 --cookies 提供登录态，"
+        "也可以复制浏览器里的视频直链（.mp4 / .m3u8）再运行。"
     )
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="输入视频网址和保存目录，自动下载视频")
+    parser = argparse.ArgumentParser(description="输入视频网址和保存目录，自动以最高画质下载视频")
     parser.add_argument("url", nargs="?", help="视频网址（网页地址或 mp4 / m3u8 直链）")
     parser.add_argument("out_dir", nargs="?", help="文件保存目录")
     parser.add_argument("--filename", "-f", help="自定义保存的文件名，如 我的视频.mp4")
     parser.add_argument("--referer", "-r", help="防盗链 Referer，默认取网址所属站点")
+    parser.add_argument("--user-agent", "-u", default=UA, help="自定义 User-Agent")
+    parser.add_argument("--cookie", help="原始 Cookie 请求头，如 'SESSDATA=xxx; bili_jct=xxx'")
+    parser.add_argument("--cookies", "-c", help="Netscape 格式 cookies.txt 文件路径")
+    parser.add_argument(
+        "--cookies-from-browser", "-b", default="auto",
+        help="从已登录浏览器读取 Cookie：auto（默认，自动挑最高码率）/ edge / chrome / firefox / chromium / brave / none",
+    )
     args = parser.parse_args()
 
     print("=== 视频下载器 ===")
@@ -451,8 +589,14 @@ def main() -> None:
         print("网址和保存地址都不能为空。")
         sys.exit(1)
 
+    cookie_header = args.cookie
+    if not cookie_header and args.cookies:
+        cookie_header = load_cookie_header(args.cookies, url)
+    cfg = RequestConfig(cookie=cookie_header, user_agent=args.user_agent, referer=args.referer)
+    browser = None if args.cookies_from_browser == "none" else args.cookies_from_browser
+
     try:
-        download(url, Path(out_dir).expanduser(), args.filename, args.referer)
+        download(url, Path(out_dir).expanduser(), args.filename, cfg, args.cookies, browser)
     except Exception as exc:  # noqa: BLE001 - 面向终端用户，统一友好报错
         print(f"\n下载失败：{exc}")
         sys.exit(1)

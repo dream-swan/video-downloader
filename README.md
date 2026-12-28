@@ -6,8 +6,9 @@
 
 - **视频直链**：mp4 / webm / mov / mkv / flv 等，流式下载，支持服务器允许时的断点续传
 - **HLS (m3u8)**：自动从多个画质档位里挑码率最高的一档，下载分片并合并成 mp4；支持 AES-128 加密
-- **平台网页**：装有 yt-dlp 时自动接管 B站 / YouTube / 抖音等页面；没装也会尝试从网页源码里提取媒体直链
-- 自动推断文件名、清理非法字符、支持自定义 Referer 应对防盗链、带终端进度显示
+- **平台网页**：装有 yt-dlp 时自动接管 B站 / YouTube / 抖音等页面，默认取最高画质的视频流加最佳音频并合并成 mp4；没装也会尝试从网页源码里提取媒体直链
+- **登录态与防盗链**：支持浏览器 Cookie 自动读取、cookies.txt、原始 Cookie、自定义 Referer 与 User-Agent
+- 自动推断文件名、清理非法字符、带终端进度显示
 
 ## 快速开始
 
@@ -24,7 +25,8 @@ python video_downloader.py
 ```bash
 python video_downloader.py "https://example.com/video.mp4" "D:/Videos"
 python video_downloader.py "https://example.com/index.m3u8" "D:/Videos" --filename 我的视频.mp4
-python video_downloader.py "https://example.com/play.html" "D:/Videos" --referer "https://example.com/"
+python video_downloader.py "https://www.bilibili.com/video/BV..." "D:/Videos" --cookies-from-browser chrome
+python video_downloader.py "https://example.com/play.html" "D:/Videos" --cookies cookies.txt --referer "https://example.com/"
 ```
 
 | 参数 | 说明 |
@@ -33,17 +35,23 @@ python video_downloader.py "https://example.com/play.html" "D:/Videos" --referer
 | `out_dir` | 保存目录，不存在会自动创建 |
 | `--filename`, `-f` | 自定义保存的文件名 |
 | `--referer`, `-r` | 防盗链来源页，默认取网址所属站点 |
+| `--user-agent`, `-u` | 自定义 User-Agent |
+| `--cookies-from-browser`, `-b` | 读取浏览器登录态：`auto`（默认，自动选能拿到最高码率的浏览器）/ `edge` / `chrome` / `firefox` / `chromium` / `brave` / `none` |
+| `--cookies`, `-c` | Netscape 格式 `cookies.txt` 路径，优先级高于浏览器读取 |
+| `--cookie` | 原始 Cookie 请求头，如 `"SESSDATA=xxx; bili_jct=xxx"` |
+
+画质固定取当前登录态能拿到的最高档：yt-dlp 使用 `bv*+ba/b` 并合并为 mp4。以 B站为例，未登录时最高通常是 1080P；登录大会员后才能解锁 1080P 高码率与 4K，此时 `--cookies-from-browser auto` 会自动从已登录的浏览器里挑出码率最高的那一家。
 
 ## 可选增强
 
 基本功能不需要下面这些，遇到更复杂的站点时再装：
 
 ```bash
-pip install yt-dlp        # 支持 B站 / YouTube / 抖音等平台网页
-pip install cryptography  # 纯 Python 模式解密 AES-128 加密的 m3u8
+uv tool install yt-dlp                                   # 支持 B站 / YouTube / 抖音等平台网页
+python -m pip install --break-system-packages cryptography  # 纯 Python 模式解密 AES-128 加密的 m3u8
 ```
 
-另外把 `ffmpeg` 加入 PATH 后，m3u8 会优先交给 ffmpeg 处理，兼容性和稳定性更好。
+另外把 `ffmpeg` 加入 PATH 后，平台网页的音视频会自动合并成一个 mp4，m3u8 也会优先交给 ffmpeg 处理，兼容性和稳定性更好。
 
 ## 常见情况
 
