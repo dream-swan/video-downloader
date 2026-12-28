@@ -7,5 +7,6 @@ dist/
 gui_preview.png
 exe_preview.png
 theme_*.png
+*.miora
 _test_out/
 dist_new/

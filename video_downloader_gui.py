@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import queue
 import subprocess
@@ -104,7 +105,7 @@ PALETTES = {
         "ok": "#2F5D52", "warn": "#A66E16", "err": "#B54646",
         "text": "#1F2928", "muted": "#5B6B68", "white": "#FFFFFF", "log_text": "#1F2928",
         "title": "FIREFLY", "subtitle": "晚安，开拓者",
-        "tagline": "雾灰白  ·  墨绿与青绿  ·  一点萤黄",
+        "tagline": "晚安，开拓者  ·  萤火落处，光都被好好收起来",
         "banner": [
             "✦   F I R E F L Y   ·   流萤同款   ✦",
             "   晚安，开拓者。今晚想收下哪一段光？",
@@ -118,7 +119,7 @@ PALETTES = {
         "ok": "#52B9A4", "warn": "#F0CC6B", "err": "#E58A8A",
         "text": "#E8F1ED", "muted": "#9BB0A9", "white": "#E8F1ED", "log_text": "#C6DCD4",
         "title": "FIREFLY NIGHT", "subtitle": "晚安，开拓者",
-        "tagline": "夜空底  ·  萤光青绿  ·  暖萤黄",
+        "tagline": "夜色正好  ·  让每一粒萤光，都落在该去的地方",
         "banner": [
             "✦   F I R E F L Y   N I G H T   ✦",
             "   夜色正好，把喜欢的光轻轻收进文件夹吧",
@@ -193,10 +194,10 @@ def set_theme(name: str) -> str:
     return name
 
 
-FONT_UI = ("Microsoft YaHei UI", 10)
-FONT_UI_B = ("Microsoft YaHei UI", 10, "bold")
-FONT_TITLE = ("Bahnschrift", 22, "bold")
-FONT_MONO = ("Consolas", 9)
+FONT_UI = ("Microsoft YaHei UI", 13)
+FONT_UI_B = ("Microsoft YaHei UI", 13, "bold")
+FONT_TITLE = ("Bahnschrift", 30, "bold")
+FONT_MONO = ("Consolas", 12)
 UI_SCALE = 1.0
 
 BROWSERS = [
@@ -359,7 +360,30 @@ class NeonButton(tk.Canvas):
                     PANEL, accent, 0.18 if self.hover else 0.07)
                 outline = LINE if self.disabled else blend(LINE, accent, 0.6 if self.hover else 0.32)
                 fg = MUTED if self.disabled else blend(TEXT, accent, 0.45)
-        if cut:
+        if HUD_STYLE == "firefly":
+            # 流萤官方感：柔角切边 + 萤黄丝带与星芒点缀，悬停时泛起萤光
+            r = max(6, int(9 * UI_SCALE))
+            pts = [r, 1, w - 1 - r, 1, w - 1, r, w - 1, h - 1 - r,
+                   w - 1 - r, h - 1, r, h - 1, 1, h - 1 - r, 1, r]
+            self.create_polygon(pts, fill=fill, outline=outline,
+                                width=2 if self.primary else 1)
+            if not self.disabled:
+                self.create_line(r + 6, 3, w - r - 6, 3,
+                                 fill=blend(fill, WHITE if DARK else GOLD, 0.45), width=1)
+                if firefly_primary:
+                    # 萤黄小丝带（像兔子结的垂尾）+ 星芒
+                    self.create_rectangle(7, r, 11, h - r, fill=GOLD, outline="")
+                    cx, cy, rr = w - 24, h / 2, max(5, int(6 * UI_SCALE))
+                    self.create_polygon(
+                        [cx, cy - rr, cx + rr * 0.28, cy - rr * 0.28, cx + rr, cy,
+                         cx + rr * 0.28, cy + rr * 0.28, cx, cy + rr,
+                         cx - rr * 0.28, cy + rr * 0.28, cx - rr, cy,
+                         cx - rr * 0.28, cy - rr * 0.28],
+                        fill=GOLD, outline="")
+                elif self.hover:
+                    self.create_oval(w - 20, h / 2 - 3, w - 14, h / 2 + 3,
+                                     fill=blend(fill, GOLD, 0.65), outline="")
+        elif cut:
             pts = [cut, 1, w - 1, 1, w - 1, h - cut, w - cut, h - 1, 1, h - 1, 1, cut]
             self.create_polygon(pts, fill=fill, outline=outline, width=2 if self.primary else 1)
             self.create_line(cut, 1, cut + 22, 1, fill=accent, width=2)
@@ -369,10 +393,8 @@ class NeonButton(tk.Canvas):
                                   outline=outline, width=2 if self.primary else 1)
             if HUD_STYLE == "pop" and self.primary and not self.disabled:
                 self.create_rectangle(1, h - 4, w - 2, h - 2, fill=PURPLE, outline="")
-            elif firefly_primary:
-                self.create_oval(w - 14, h - 10, w - 8, h - 4, fill=GOLD, outline="")
-        self.create_text(w / 2 - (4 if firefly_primary else 0), h / 2, text=self.text, fill=fg,
-                         font=("Microsoft YaHei UI", 10 if HUD_STYLE == "firefly" else 11, "bold"),
+        self.create_text(w / 2 - (8 if firefly_primary else 0), h / 2, text=self.text, fill=fg,
+                         font=("Microsoft YaHei UI", 13 if HUD_STYLE == "firefly" else 11, "bold"),
                          tags="label")
 
     def _click(self, _event=None):
@@ -461,7 +483,7 @@ class HudEntry(tk.Frame):
         if inline:
             row = tk.Frame(self, bg=PANEL)
             row.pack(fill="x", pady=(5, 0))
-            holder = tk.Frame(row, bg=PANEL, width=int(172 * UI_SCALE))
+            holder = tk.Frame(row, bg=PANEL, width=int(204 * UI_SCALE))
             holder.pack(side="left", fill="y")
             holder.pack_propagate(False)
             tk.Label(holder, text=label, bg=PANEL, fg=MUTED,
@@ -478,7 +500,7 @@ class HudEntry(tk.Frame):
             font=FONT_MONO if mono else FONT_UI,
             highlightthickness=0,
         )
-        self.entry.pack(fill="x", ipady=4, padx=9)
+        self.entry.pack(fill="x", ipady=6, padx=9)
         if placeholder:
             self.entry.insert(0, placeholder)
             self.entry.configure(fg=MUTED)
@@ -488,7 +510,7 @@ class HudEntry(tk.Frame):
             self.entry.bind("<FocusIn>", lambda e: self.outline.configure(bg=accent))
             self.entry.bind("<FocusOut>", lambda e: self.outline.configure(bg=LINE))
         if browse:
-            btn = NeonButton(row, "选择", command=self._choose, accent=PURPLE, width=74, height=34)
+            btn = NeonButton(row, "选择", command=self._choose, accent=PURPLE, width=86, height=40)
             btn.pack(side="right", padx=(8, 0))
 
     def _focus_in(self, _event=None):
@@ -560,10 +582,17 @@ class NeonVideoApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title(f"{TITLE_TEXT}  //  {SUBTITLE_TEXT}")
-        self.root.geometry(f"{int(1080 * UI_SCALE)}x{int(1000 * UI_SCALE)}")
-        self.root.minsize(int(960 * UI_SCALE), int(780 * UI_SCALE))
+        win_w, win_h = int(1280 * UI_SCALE), int(660 * UI_SCALE)
+        screen_w = self.root.winfo_screenwidth()
+        screen_h = self.root.winfo_screenheight()
+        pos_x = max(0, (screen_w - win_w) // 2)
+        pos_y = max(0, (screen_h - win_h) // 2 - int(20 * UI_SCALE))
+        self.root.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
+        self.root.minsize(int(1120 * UI_SCALE), int(620 * UI_SCALE))
         self.root.configure(bg=BG)
         self.root.resizable(True, True)
+        self._lamp_after: str | None = None
+        self._ff_after: str | None = None
         self._set_icon()
         self._apply_ttk_style()
 
@@ -643,16 +672,24 @@ class NeonVideoApp:
                 bg.create_oval(-80, h - 150, 110, h + 40, fill=blend(BG, CYAN, 0.16), outline="")
                 bg.create_oval(w - 60, h - 90, w + 40, h + 10, fill=blend(BG, PURPLE, 0.12), outline="")
             elif HUD_STYLE == "firefly":
-                # 墨炭黑细侧栏（披肩/头箍）+ 几粒极淡的萤黄光点
+                # 墨炭黑细侧栏（披肩/头箍）+ 会轻轻浮动的萤火虫光点
                 rail = "#22292A" if not DARK else "#101615"
                 bg.create_rectangle(0, 0, 8, h, fill=rail, outline="")
-                bg.create_oval(w - 130, -70, w + 50, 110,
-                               fill=blend(BG, GOLD, 0.09 if not DARK else 0.06), outline="")
-                bg.create_oval(-70, h - 140, 100, h + 30,
+                bg.create_oval(w - 150, -80, w + 60, 130,
+                               fill=blend(BG, GOLD, 0.10 if not DARK else 0.07), outline="")
+                bg.create_oval(-80, h - 160, 110, h + 40,
                                fill=blend(BG, PURPLE, 0.08 if not DARK else 0.05), outline="")
-                for fx, fy in ((w - 76, 76), (w - 148, 124), (48, h - 96)):
-                    bg.create_oval(fx, fy, fx + 4, fy + 4,
-                                   fill=blend(BG, GOLD, 0.65 if DARK else 0.45), outline="")
+                self._ff_dots = []
+                for fx, fy in ((w - 78, 92), (w - 170, 140), (54, h - 110),
+                               (w - 120, h - 70), (96, 118)):
+                    r = 3
+                    bg.create_oval(fx - r * 2, fy - r * 2, fx + r * 2, fy + r * 2,
+                                   fill=blend(BG, GOLD, 0.16), outline="")
+                    dot = bg.create_oval(fx - r, fy - r, fx + r, fy + r,
+                                         fill=GOLD, outline="", tags="ff_dot")
+                    self._ff_dots.append((dot, fx, fy, r, fx * 0.017 + fy * 0.011))
+                if not getattr(self, "_ff_after", None):
+                    self._animate_fireflies()
             else:
                 bg.create_rectangle(0, 0, w, 4, fill=blend(BG, CYAN, 0.18), outline="")
 
@@ -674,30 +711,53 @@ class NeonVideoApp:
         title_row.pack(fill="x")
         title_col = tk.Frame(title_row, bg=BG)
         title_col.pack(side="left")
-        tk.Label(title_col, text=TITLE_TEXT, bg=BG, fg=CYAN,
-                 font=("Bahnschrift", 24, "bold")).pack(side="left")
-        tk.Label(title_col, text=("  //  " if DARK else "  ·  ") + SUBTITLE_TEXT,
-                 bg=BG, fg=TEXT, font=("Microsoft YaHei UI", 15, "bold")).pack(side="left", pady=(6, 0))
+        if HUD_STYLE == "firefly":
+            # 流萤标志性萤黄蝴蝶结徽记 + 星穹风格宽字距标题
+            s = int(34 * UI_SCALE)
+            emblem = tk.Canvas(title_col, width=s, height=s, bg=BG, highlightthickness=0)
+            emblem.pack(side="left", padx=(0, int(10 * UI_SCALE)))
+            c = s / 2
+            emblem.create_oval(2, 2, s - 2, s - 2, fill=blend(BG, GOLD, 0.16 if not DARK else 0.10), outline="")
+            emblem.create_oval(c - 13, c - 6, c - 2, c + 5, fill=GOLD, outline="")
+            emblem.create_oval(c + 2, c - 6, c + 13, c + 5, fill=GOLD, outline="")
+            emblem.create_polygon([c - 3, c + 1, c + 3, c + 1, c + 8, s - 4, c + 2, s - 6],
+                                  fill=GOLD, outline="")
+            emblem.create_polygon([c - 3, c + 1, c + 3, c + 1, c - 8, s - 4, c - 2, s - 6],
+                                  fill=GOLD, outline="")
+            emblem.create_oval(c - 3, c - 3, c + 3, c + 3,
+                               fill=blend(GOLD, WHITE, 0.4), outline="")
+            emblem.create_text(s - 5, 6, text="✦", fill=GOLD,
+                               font=("Segoe UI Symbol", int(9 * UI_SCALE)), anchor="ne")
+            title_text = "F I R E F L Y"
+            sub_text = "  ✦  流萤 · 晚安，开拓者"
+        else:
+            title_text = TITLE_TEXT
+            sub_text = ("  //  " if DARK else "  ·  ") + SUBTITLE_TEXT
+        tk.Label(title_col, text=title_text, bg=BG, fg=CYAN,
+                 font=("Bahnschrift", 30, "bold")).pack(side="left")
+        tk.Label(title_col, text=sub_text, bg=BG, fg=TEXT,
+                 font=("Microsoft YaHei UI", 18, "bold")).pack(side="left", pady=(7, 0))
 
         # 配色切换器
         theme_col = tk.Frame(title_row, bg=BG)
-        theme_col.pack(side="right", pady=(10, 0))
+        theme_col.pack(side="right", pady=(12, 0))
         tk.Label(theme_col, text="配色", bg=BG, fg=MUTED, font=FONT_UI_B).pack(side="left", padx=(16, 6))
         self.theme_var = tk.StringVar(value=PALETTES[THEME]["label"])
         theme_combo = ttk.Combobox(
             theme_col, textvariable=self.theme_var,
             values=[PALETTES[k]["label"] for k in THEME_ORDER],
-            state="readonly", style="Neon.TCombobox", font=FONT_UI, width=21,
+            state="readonly", style="Neon.TCombobox", font=FONT_UI, width=23,
         )
         theme_combo.pack(side="left")
         theme_combo.bind("<<ComboboxSelected>>", self._on_theme_change)
 
         sub_row = tk.Frame(header, bg=BG)
         sub_row.pack(fill="x", pady=(2, 0))
-        tk.Label(sub_row, text=TAGLINE, bg=BG, fg=MUTED, font=FONT_MONO).pack(side="left")
+        tk.Label(sub_row, text=TAGLINE, bg=BG, fg=MUTED,
+                 font=FONT_UI if HUD_STYLE == "firefly" else FONT_MONO).pack(side="left")
         status_col = tk.Frame(sub_row, bg=BG)
         status_col.pack(side="right")
-        self.lamp = tk.Canvas(status_col, width=18, height=18, bg=BG, highlightthickness=0)
+        self.lamp = tk.Canvas(status_col, width=20, height=20, bg=BG, highlightthickness=0)
         self.lamp.pack(side="left", padx=(0, 8))
         self.status_label = tk.Label(status_col, text="系统就绪 / STANDBY", bg=BG,
                                      fg=GREEN, font=FONT_UI_B)
@@ -708,17 +768,18 @@ class NeonVideoApp:
         main.pack(fill="both", expand=True, padx=18, pady=(4, 8))
 
         # 左右分栏（按权重分配，保证右侧日志区始终有足够宽度）
-        main.columnconfigure(0, weight=11)
-        main.columnconfigure(1, weight=9)
+        main.columnconfigure(0, weight=12)
+        main.columnconfigure(1, weight=10)
         main.rowconfigure(0, weight=1)
 
+        sec_pfx = "✦  " if HUD_STYLE == "firefly" else ""
         # 左侧：任务配置
         left = HudFrame(main, accent=CYAN)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         body = left.body
-        body.configure(width=500)
-        tk.Label(body, text="01  //  任务参数", bg=PANEL, fg=CYAN,
-                 font=("Microsoft YaHei UI", 11, "bold"), anchor="w").pack(fill="x", pady=(0, 10))
+        body.configure(width=560)
+        tk.Label(body, text=f"{sec_pfx}01  //  任务参数", bg=PANEL, fg=CYAN,
+                 font=("Microsoft YaHei UI", 14, "bold"), anchor="w").pack(fill="x", pady=(0, 10))
 
         self.url = HudEntry(body, "视频网址  /  TARGET URL",
                             placeholder="粘贴 mp4 / m3u8 直链或 B站、YouTube 等播放页地址")
@@ -733,7 +794,7 @@ class NeonVideoApp:
         self.filename.pack(fill="x", pady=(0, 6))
 
         # 高级配置
-        adv = tk.LabelFrame(body, text=" 02  //  登录态与防盗链  ", bg=PANEL, fg=SEC_SUB,
+        adv = tk.LabelFrame(body, text=f" {sec_pfx}02  //  登录态与防盗链  ", bg=PANEL, fg=SEC_SUB,
                             font=FONT_UI_B, bd=1, relief="flat", highlightbackground=LINE,
                             highlightthickness=1, labelanchor="nw")
         adv.pack(fill="x", pady=(2, 0))
@@ -765,33 +826,34 @@ class NeonVideoApp:
         # 操作按钮区
         actions = tk.Frame(body, bg=PANEL)
         actions.pack(fill="x", pady=(10, 2))
-        self.start_btn = NeonButton(actions, "▶  开始捕获  /  START", command=self._start,
-                                    accent=CYAN, width=240, height=46, primary=True)
+        start_label = "✦  开始捕获  /  START" if HUD_STYLE == "firefly" else "▶  开始捕获  /  START"
+        self.start_btn = NeonButton(actions, start_label, command=self._start,
+                                    accent=CYAN, width=268, height=52, primary=True)
         self.start_btn.pack(side="left")
         self.stop_btn = NeonButton(actions, "■  终止", command=self._stop,
-                                   accent=PINK, width=100, height=46)
+                                   accent=PINK, width=112, height=52)
         self.stop_btn.pack(side="left", padx=(10, 0))
         self.stop_btn.set_disabled(True)
         self.open_btn = NeonButton(actions, "打开目录", command=self._open_folder,
-                                   accent=PURPLE, width=116, height=46)
+                                   accent=PURPLE, width=130, height=52)
         self.open_btn.pack(side="right")
 
         # 右侧：进度与终端日志
         right = HudFrame(main, accent=PURPLE)
         right.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
         rbody = right.body
-        rbody.configure(width=380)
-        tk.Label(rbody, text="03  //  实时状态", bg=PANEL, fg=SEC_SUB,
-                 font=("Microsoft YaHei UI", 11, "bold"), anchor="w").pack(fill="x", pady=(0, 8))
+        rbody.configure(width=440)
+        tk.Label(rbody, text=f"{sec_pfx}03  //  实时状态", bg=PANEL, fg=SEC_SUB,
+                 font=("Microsoft YaHei UI", 14, "bold"), anchor="w").pack(fill="x", pady=(0, 8))
 
-        self.bar = EnergyBar(rbody, width=360, height=28)
+        self.bar = EnergyBar(rbody, width=420, height=32)
         self.bar.pack(fill="x", pady=(0, 6))
         self.detail = tk.Label(rbody, text="等待任务指令...", bg=PANEL, fg=MUTED,
-                               font=FONT_MONO, anchor="w", justify="left", wraplength=360)
+                               font=FONT_MONO, anchor="w", justify="left", wraplength=420)
         self.detail.pack(fill="x", pady=(0, 10))
 
-        tk.Label(rbody, text="04  //  终端输出", bg=PANEL, fg=CYAN,
-                 font=("Microsoft YaHei UI", 11, "bold"), anchor="w").pack(fill="x", pady=(0, 6))
+        tk.Label(rbody, text=f"{sec_pfx}04  //  终端输出", bg=PANEL, fg=CYAN,
+                 font=("Microsoft YaHei UI", 14, "bold"), anchor="w").pack(fill="x", pady=(0, 6))
         log_wrap = tk.Frame(rbody, bg=LINE, padx=1, pady=1)
         log_wrap.pack(fill="both", expand=True)
         self.log = tk.Text(log_wrap, bg=BG_DEEP, fg=LOG_TEXT, font=FONT_MONO,
@@ -810,7 +872,7 @@ class NeonVideoApp:
         footer.pack(fill="x", padx=18, pady=(0, 10))
         self.engine_label = tk.Label(footer, text="", bg=BG, fg=MUTED, font=FONT_MONO, anchor="w")
         self.engine_label.pack(side="left")
-        tk.Label(footer, text=f"仅供保存您有权保存的内容  ·  {TITLE_TEXT} v1.2",
+        tk.Label(footer, text=f"仅供保存您有权保存的内容  ·  {TITLE_TEXT} v1.3",
                  bg=BG, fg=MUTED, font=FONT_MONO).pack(side="right")
 
         if start_anim:
@@ -826,7 +888,32 @@ class NeonVideoApp:
                               outline=blend(base, color, 0.6), width=1)
         self.lamp.create_oval(6, 6, 12, 12, fill=blend(base, color, bright))
         self.bar.pulse()
-        self.root.after(90, self._animate_lamp)
+        self._lamp_after = self.root.after(90, self._animate_lamp)
+
+    def _animate_fireflies(self):
+        """流萤主题：萤火虫光点缓慢浮动、明暗呼吸。"""
+        try:
+            t = time.monotonic()
+            bg = self.bg_canvas
+            for item, fx, fy, r, phase in getattr(self, "_ff_dots", []):
+                dx = 6.0 * math.sin(t * 0.45 + phase)
+                dy = 9.0 * math.cos(t * 0.32 + phase * 1.3)
+                glow = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(t * 1.1 + phase))
+                bg.coords(item, fx + dx - r, fy + dy - r, fx + dx + r, fy + dy + r)
+                bg.itemconfigure(item, fill=blend(BG, GOLD, glow))
+            self._ff_after = self.root.after(140, self._animate_fireflies)
+        except (tk.TclError, AttributeError):
+            self._ff_after = None
+
+    def _cancel_animations(self):
+        for attr in ("_lamp_after", "_ff_after"):
+            after_id = getattr(self, attr, None)
+            if after_id:
+                try:
+                    self.root.after_cancel(after_id)
+                except tk.TclError:
+                    pass
+                setattr(self, attr, None)
 
     def _on_theme_change(self, _event=None):
         name = THEME_BY_LABEL.get(self.theme_var.get())
@@ -857,6 +944,8 @@ class NeonVideoApp:
         state["engine_text"] = self.engine_label.cget("text")
         state["running"] = self.running
 
+        self._cancel_animations()
+        self._ff_dots = []
         if self.outer is not None:
             self.outer.destroy()
         self.root.title(f"{TITLE_TEXT}  //  {SUBTITLE_TEXT}")
@@ -864,6 +953,7 @@ class NeonVideoApp:
         self._apply_ttk_style()
         self._draw_bg()
         self._build_ui(start_anim=False)
+        self._animate_lamp()
 
         for attr, value in state.items():
             if attr in ("url", "out_dir", "filename", "cookie_file", "raw_cookie", "referer", "ua"):
@@ -915,7 +1005,7 @@ class NeonVideoApp:
     def _print_banner(self, note: str | None = None):
         for line in BANNER:
             self._log(line, "sys")
-        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.2", "ok")
+        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.3", "ok")
         self._log("  在左侧输入视频网址与保存目录，点击「开始捕获」；右上角可随时切换配色", "dim")
         if note:
             self._log(note, "sys")
@@ -1107,6 +1197,7 @@ class NeonVideoApp:
             if not messagebox.askyesno("任务进行中", "下载还没结束，确定要退出吗？", parent=self.root):
                 return
             self._stop()
+        self._cancel_animations()
         self.root.destroy()
 
 
