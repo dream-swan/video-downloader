@@ -47,6 +47,8 @@ UA = (
 VIDEO_EXTS = {".mp4", ".m4v", ".webm", ".mov", ".mkv", ".flv", ".avi", ".ts", ".wmv"}
 TIMEOUT = 30
 MAX_HTML_BYTES = 2 * 1024 * 1024
+# Windows 下静默启动 yt-dlp / ffmpeg，避免弹出一闪而过的控制台黑框
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
 
 @dataclass
@@ -326,7 +328,7 @@ def download_hls_ffmpeg(url: str, out_path: Path, cfg: RequestConfig | None) -> 
     cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
            "-headers", headers, "-i", url, "-c", "copy", "-bsf:a", "aac_adtstoasc", str(out_path)]
     print("  使用 ffmpeg 下载并合并 m3u8...")
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW)
     if result.returncode != 0:
         print(f"  ffmpeg 失败：{result.stderr.strip()[:300]}，改用纯 Python 方式")
         return False
@@ -426,7 +428,8 @@ def detect_browser_cookie(url: str, out_dir: Path, cfg: RequestConfig, cookie_fi
         cmd = build_ytdlp_cmd(url, out_dir, cfg, cookie_file, browser, simulate=True)
         cmd += ["-J"]
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60,
+                                    creationflags=NO_WINDOW)
             if result.returncode != 0:
                 continue
             info = json.loads(result.stdout)
@@ -462,7 +465,7 @@ def try_ytdlp(
     cmd = build_ytdlp_cmd(url, out_dir, cfg, cookie_file, browser)
     before = {p.name for p in out_dir.iterdir() if p.is_file()}
     print("  识别为视频平台页面，按最高画质调用 yt-dlp 解析...")
-    result = subprocess.run(cmd)
+    result = subprocess.run(cmd, creationflags=NO_WINDOW)
     after = {
         p.name for p in out_dir.iterdir()
         if p.is_file() and p.suffix.lower() in VIDEO_EXTS
@@ -471,7 +474,7 @@ def try_ytdlp(
         return True
     print("  浏览器 Cookie 读取失败或下载中断，尝试不带 Cookie 重试...")
     fallback = build_ytdlp_cmd(url, out_dir, cfg, None, None)
-    result = subprocess.run(fallback)
+    result = subprocess.run(fallback, creationflags=NO_WINDOW)
     after = {
         p.name for p in out_dir.iterdir()
         if p.is_file() and p.suffix.lower() in VIDEO_EXTS

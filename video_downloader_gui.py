@@ -634,6 +634,8 @@ class NeonVideoApp:
         if popen_kwargs.get("text"):
             popen_kwargs.setdefault("encoding", "utf-8")
             popen_kwargs.setdefault("errors", "replace")
+        # 不创建独立控制台窗口，彻底消除下载过程中闪现的 cmd 黑框
+        popen_kwargs.setdefault("creationflags", getattr(vd, "NO_WINDOW", 0))
         proc = subprocess.Popen(args[0], **popen_kwargs)
         with self.proc_lock:
             self.active_procs.append(proc)
