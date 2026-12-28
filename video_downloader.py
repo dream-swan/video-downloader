@@ -24,6 +24,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import argparse
 import html as html_mod
@@ -421,26 +422,32 @@ def build_ytdlp_cmd(
 
 
 def detect_browser_cookie(url: str, out_dir: Path, cfg: RequestConfig, cookie_file: str | None) -> str | None:
-    """自动尝试常用浏览器登录态，选出能拿到最高码率的一家。"""
-    best_bitrate = 0.0
-    best_browser = None
-    for browser in BROWSERS:
-        cmd = build_ytdlp_cmd(url, out_dir, cfg, cookie_file, browser, simulate=True)
-        cmd += ["-J"]
+    """并行尝试常用浏览器登录态，选出能拿到最高码率的一家（缩短启动等待）。"""
+
+    def probe(item: tuple[int, str]) -> tuple[int, float, str]:
+        idx, browser = item
+        cmd = build_ytdlp_cmd(url, out_dir, cfg, cookie_file, browser, simulate=True) + ["-J"]
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=60,
                                     creationflags=NO_WINDOW)
             if result.returncode != 0:
-                continue
+                return idx, 0.0, browser
             info = json.loads(result.stdout)
             bitrate = max((f.get("tbr") or 0) for f in info.get("formats", []))
-            if bitrate > best_bitrate:
-                best_bitrate, best_browser = bitrate, browser
+            return idx, bitrate, browser
         except (ValueError, subprocess.TimeoutExpired, OSError):
-            continue
-    if best_browser:
+            return idx, 0.0, browser
+
+    with ThreadPoolExecutor(max_workers=len(BROWSERS)) as pool:
+        results = list(pool.map(probe, enumerate(BROWSERS)))
+
+    # 码率相同时按 BROWSERS 的原始顺序优先，避免结果不稳定
+    best = max(results, key=lambda r: (r[1], -r[0]))
+    best_bitrate, best_browser = best[1], best[2]
+    if best_bitrate > 0:
         print(f"  已读取 {best_browser} 的登录 Cookie（最高可用码率约 {best_bitrate:.0f} kbps）")
-    return best_browser
+        return best_browser
+    return None
 
 
 def try_ytdlp(
