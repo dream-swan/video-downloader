@@ -888,7 +888,7 @@ class NeonVideoApp:
                               outline=blend(base, color, 0.6), width=1)
         self.lamp.create_oval(6, 6, 12, 12, fill=blend(base, color, bright))
         self.bar.pulse()
-        self._lamp_after = self.root.after(90, self._animate_lamp)
+        self._lamp_after = self.root.after(200, self._animate_lamp)
 
     def _animate_fireflies(self):
         """流萤主题：萤火虫光点缓慢浮动、明暗呼吸。"""
@@ -901,7 +901,7 @@ class NeonVideoApp:
                 glow = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(t * 1.1 + phase))
                 bg.coords(item, fx + dx - r, fy + dy - r, fx + dx + r, fy + dy + r)
                 bg.itemconfigure(item, fill=blend(BG, GOLD, glow))
-            self._ff_after = self.root.after(140, self._animate_fireflies)
+            self._ff_after = self.root.after(280, self._animate_fireflies)
         except (tk.TclError, AttributeError):
             self._ff_after = None
 
@@ -1050,7 +1050,7 @@ class NeonVideoApp:
                         pass
         except queue.Empty:
             pass
-        self.root.after(60, self._poll_queue)
+        self.root.after(80, self._poll_queue)
 
     # ------------------------------------------------------------------
     # 下载控制

@@ -421,8 +421,65 @@ def build_ytdlp_cmd(
     return cmd
 
 
+BROWSER_CACHE_TTL = 7 * 24 * 3600  # 同一站点记住最佳浏览器 7 天
+_BROWSER_CACHE_MEM: dict[str, tuple[str, float]] = {}
+
+
+def _browser_cache_path() -> Path:
+    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
+    return Path(base) / "NeonVideo" / "browser_cache.json"
+
+
+def _site_key(url: str) -> str:
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    parts = host.split(".")
+    return ".".join(parts[-2:]) if len(parts) >= 2 else host
+
+
+def _load_browser_cache() -> dict:
+    try:
+        with _browser_cache_path().open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_browser_cache(data: dict):
+    try:
+        path = _browser_cache_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+    except OSError:
+        pass
+
+
+def invalidate_browser_cache(url: str):
+    """下载失败时清除该站点的浏览器缓存，下次重新探测。"""
+    key = _site_key(url)
+    _BROWSER_CACHE_MEM.pop(key, None)
+    data = _load_browser_cache()
+    if data.pop(key, None) is not None:
+        _save_browser_cache(data)
+
+
 def detect_browser_cookie(url: str, out_dir: Path, cfg: RequestConfig, cookie_file: str | None) -> str | None:
-    """并行尝试常用浏览器登录态，选出能拿到最高码率的一家（缩短启动等待）。"""
+    """优先复用同站点上次选出的最佳浏览器，没有缓存时并行探测以缩短等待。"""
+    key = _site_key(url)
+    now = time.time()
+    mem = _BROWSER_CACHE_MEM.get(key)
+    if mem and now - mem[1] < BROWSER_CACHE_TTL and mem[0] in BROWSERS:
+        print(f"  沿用 {mem[0]} 的登录 Cookie（已缓存，省去浏览器探测）")
+        return mem[0]
+    data = _load_browser_cache()
+    item = data.get(key)
+    if isinstance(item, dict) and item.get("browser") in BROWSERS \
+            and now - float(item.get("ts", 0)) < BROWSER_CACHE_TTL:
+        browser = item["browser"]
+        _BROWSER_CACHE_MEM[key] = (browser, float(item["ts"]))
+        print(f"  沿用 {browser} 的登录 Cookie（已缓存，省去浏览器探测）")
+        return browser
 
     def probe(item: tuple[int, str]) -> tuple[int, float, str]:
         idx, browser = item
@@ -446,7 +503,11 @@ def detect_browser_cookie(url: str, out_dir: Path, cfg: RequestConfig, cookie_fi
     best_bitrate, best_browser = best[1], best[2]
     if best_bitrate > 0:
         print(f"  已读取 {best_browser} 的登录 Cookie（最高可用码率约 {best_bitrate:.0f} kbps）")
+        _BROWSER_CACHE_MEM[key] = (best_browser, now)
+        data[key] = {"browser": best_browser, "ts": now, "bitrate": best_bitrate}
+        _save_browser_cache(data)
         return best_browser
+    invalidate_browser_cache(url)
     return None
 
 
@@ -479,6 +540,7 @@ def try_ytdlp(
     }
     if result.returncode == 0 and (after - before):
         return True
+    invalidate_browser_cache(url)
     print("  浏览器 Cookie 读取失败或下载中断，尝试不带 Cookie 重试...")
     fallback = build_ytdlp_cmd(url, out_dir, cfg, None, None)
     result = subprocess.run(fallback, creationflags=NO_WINDOW)

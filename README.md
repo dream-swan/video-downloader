@@ -76,6 +76,8 @@ python video_downloader.py "https://example.com/play.html" "D:/Videos" --cookies
 
 画质固定取当前登录态能拿到的最高档：yt-dlp 使用 `bv*+ba/b` 并合并为 mp4。以 B站为例，未登录时最高通常是 1080P；登录大会员后才能解锁 1080P 高码率与 4K，此时 `--cookies-from-browser auto` 会自动从已登录的浏览器里挑出码率最高的那一家。
 
+首次使用会自动探测浏览器并记住该站点的最佳登录态（缓存在 `%LOCALAPPDATA%\NeonVideo\browser_cache.json`，7 天有效），之后下载直接复用、省去每次几秒的探测等待；如果登录态失效或下载失败，缓存会自动作废并重新探测。
+
 ## 可选增强
 
 基本功能不需要下面这些，遇到更复杂的站点时再装：
