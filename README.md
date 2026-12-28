@@ -10,7 +10,26 @@
 - **登录态与防盗链**：支持浏览器 Cookie 自动读取、cookies.txt、原始 Cookie、自定义 Referer 与 User-Agent
 - 自动推断文件名、清理非法字符、带终端进度显示
 
-## 快速开始
+## 图形界面（推荐）
+
+双击 `dist/NeonVideo.exe` 即可打开「NEON CORE // 视频捕获终端」，不需要装 Python。界面采用暗黑霓虹 + 游戏 HUD 风格，填入网址和保存目录，点「开始捕获」即可，实时显示终端日志与能量条进度；支持选择 Cookie 来源、cookies.txt、原始 Cookie、Referer、User-Agent 和自定义文件名，还能一键终止或打开保存目录。
+
+想自己从源码启动界面：
+
+```bash
+python video_downloader_gui.py
+```
+
+重新打包 exe（需先安装 PyInstaller）：
+
+```bash
+uv tool install pyinstaller
+pyinstaller --noconfirm --onefile --windowed --clean --icon neon_icon.ico --name NeonVideo video_downloader_gui.py
+```
+
+图标与界面均复用同一套下载内核 `video_downloader.py`。exe 运行时会调用系统里的 `yt-dlp` 与 `ffmpeg` 来处理平台网页和高清音视频合并；若换了新电脑，先执行 `uv tool install yt-dlp` 并把 `ffmpeg` 加入 PATH 即可。
+
+## 命令行
 
 需要 Python 3.9 及以上，无需安装任何库：
 
