@@ -28,22 +28,134 @@ import video_downloader as vd
 
 
 # ============================================================================
-# 视觉主题：暗黑霓虹 + 战术 HUD
+# 视觉主题：四套可切换配色（霓虹暗夜 / 清新简约 / 炫酷科技 / 鲜艳明丽）
 # ============================================================================
-BG = "#060A12"
-BG_DEEP = "#03060C"
-PANEL = "#0C1322"
-PANEL_ALT = "#101A2E"
-LINE = "#1C2C47"
-CYAN = "#00E8FF"
-CYAN_DIM = "#0B6B7A"
-PURPLE = "#A855F7"
-PINK = "#FF3B8D"
-GREEN = "#39FF9E"
-AMBER = "#FFB020"
-TEXT = "#E6F3FF"
-MUTED = "#7389A6"
-WHITE = "#FFFFFF"
+PALETTES = {
+    "neon": {
+        "label": "霓虹暗夜 · 游戏HUD",
+        "dark": True, "style": "hud", "cut": 12, "grid": 36, "sys_color": "#00E8FF",
+        "bg": "#060A12", "bg_deep": "#03060C", "panel": "#0C1322", "panel_alt": "#101A2E",
+        "line": "#1C2C47", "accent": "#00E8FF", "accent2": "#A855F7", "accent3": "#FF3B8D",
+        "ok": "#39FF9E", "warn": "#FFB020", "err": "#FF3B8D",
+        "text": "#E6F3FF", "muted": "#7389A6", "white": "#FFFFFF", "log_text": "#B8E6F5",
+        "title": "NEON CORE", "subtitle": "视频捕获终端",
+        "tagline": "ZERO-DEPENDENCY  ·  MAX QUALITY  ·  AUTO COOKIE",
+        "banner": [
+            "███╗   ██╗███████╗ ██████╗ ███╗   ██╗",
+            "████╗  ██║██╔════╝██╔═══██╗████╗  ██║",
+            "██╔██╗ ██║█████╗  ██║   ██║██╔██╗ ██║",
+            "██║╚██╗██║██╔══╝  ██║   ██║██║╚██╗██║",
+            "██║ ╚████║███████╗╚██████╔╝██║ ╚████║",
+            "╚═╝  ╚═══╝╚══════╝ ╚═════╝ ╚═╝  ╚═══╝",
+        ],
+    },
+    "fresh": {
+        "label": "清新简约 · 晨雾白",
+        "dark": False, "style": "clean", "cut": 0, "grid": 0, "sys_color": "#159B8C",
+        "bg": "#F3F7F8", "bg_deep": "#FFFFFF", "panel": "#FFFFFF", "panel_alt": "#EBF3F4",
+        "line": "#D5E3E6", "accent": "#159B8C", "accent2": "#4A8FD6", "accent3": "#6E7FE0",
+        "ok": "#159957", "warn": "#C77800", "err": "#D9385A",
+        "text": "#1F3540", "muted": "#6C8792", "white": "#FFFFFF", "log_text": "#2C4B57",
+        "title": "FRESH MIST", "subtitle": "轻量视频捕获",
+        "tagline": "CLEAN  ·  SIMPLE  ·  MAX QUALITY",
+        "banner": [
+            "┌──────────────────────────────────────────┐",
+            "│   F R E S H   M I S T   ·   轻量视频捕获   │",
+            "│   粘贴网址，选好目录，剩下的交给我就好       │",
+            "└──────────────────────────────────────────┘",
+        ],
+    },
+    "tech": {
+        "label": "炫酷科技 · 深空蓝",
+        "dark": True, "style": "tech", "cut": 7, "grid": 24, "sys_color": "#38BDF8",
+        "bg": "#070D14", "bg_deep": "#03080E", "panel": "#0C1622", "panel_alt": "#112231",
+        "line": "#1D3A50", "accent": "#38BDF8", "accent2": "#22D3EE", "accent3": "#818CF8",
+        "ok": "#34D399", "warn": "#FBBF24", "err": "#FB7185",
+        "text": "#E3F4FF", "muted": "#6E96AD", "white": "#F8FCFF", "log_text": "#A9D9F0",
+        "title": "CYBER GRID", "subtitle": "数据流捕获终端",
+        "tagline": "SYS.LINK  ·  STREAM DECODE  ·  QUALITY.MAX",
+        "banner": [
+            "╔═╗╦═╗╔╦╗╔═╗╔╗╔╔═╗╦ ╦╔╗╔╦╔═╗╦  ╔═╗╔═╗",
+            "║  ╠╦╝ ║ ║╣ ║║║║╣ ║║║║║║╠╩╗║  ║╣ ╚═╗",
+            "╚═╝╩╚═ ╩ ╚═╝╝╚╝╚═╝╚╩╝╝╚╝╩ ╩╩═╝╚═╝╚═╝",
+            "  >> DATA STREAM INTERFACE ONLINE <<",
+        ],
+    },
+    "vivid": {
+        "label": "鲜艳明丽 · 日光橙",
+        "dark": False, "style": "pop", "cut": 0, "grid": 0, "sys_color": "#7C3AED",
+        "bg": "#FFF6EC", "bg_deep": "#FFFFFF", "panel": "#FFFFFF", "panel_alt": "#FFF0E0",
+        "line": "#FFD5B0", "accent": "#FF5A5F", "accent2": "#7C3AED", "accent3": "#F59E0B",
+        "ok": "#10A37F", "warn": "#E08600", "err": "#E63946",
+        "text": "#2B1B3D", "muted": "#8B6F8E", "white": "#FFFFFF", "log_text": "#4C2E5C",
+        "title": "SOLAR POP", "subtitle": "视频捕获站",
+        "tagline": "BRIGHT  ·  BOLD  ·  MAX QUALITY",
+        "banner": [
+            "★  S O L A R   P O P  ·  视频捕获站  ★",
+            "  亮起来，把喜欢的视频稳稳收进文件夹吧！",
+        ],
+    },
+}
+
+THEME_ORDER = ("neon", "fresh", "tech", "vivid")
+THEME_BY_LABEL = {PALETTES[k]["label"]: k for k in THEME_ORDER}
+THEME_FILE = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "NeonVideo" / "theme.txt"
+THEME = "neon"
+
+
+def _load_theme() -> str:
+    try:
+        name = THEME_FILE.read_text(encoding="utf-8").strip()
+        if name in PALETTES:
+            return name
+    except OSError:
+        pass
+    return "neon"
+
+
+def _save_theme(name: str):
+    try:
+        THEME_FILE.parent.mkdir(parents=True, exist_ok=True)
+        THEME_FILE.write_text(name, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def set_theme(name: str) -> str:
+    """切换全局配色变量，界面重建后即应用新主题。"""
+    global THEME, DARK, HUD_STYLE, HUD_CUT, GRID_STEP, GRID
+    global BG, BG_DEEP, PANEL, PANEL_ALT, LINE, CYAN, CYAN_DIM, PURPLE, PINK, SYS
+    global GREEN, AMBER, TEXT, MUTED, WHITE, LOG_TEXT, TITLE_TEXT, SUBTITLE_TEXT, TAGLINE, BANNER
+    name = name if name in PALETTES else "neon"
+    p = PALETTES[name]
+    THEME = name
+    DARK = p["dark"]
+    HUD_STYLE = p["style"]
+    HUD_CUT = p["cut"]
+    GRID_STEP = p["grid"]
+    GRID = {"neon": "#0B1322", "fresh": "#EAF1F3", "tech": "#0E1F2C", "vivid": "#FDEBD9"}[name]
+    BG = p["bg"]
+    BG_DEEP = p["bg_deep"]
+    PANEL = p["panel"]
+    PANEL_ALT = p["panel_alt"]
+    LINE = p["line"]
+    CYAN = p["accent"]
+    SYS = p["sys_color"]
+    CYAN_DIM = blend(p["bg_deep"], p["accent"], 0.35)
+    PURPLE = p["accent2"]
+    PINK = p["err"]
+    GREEN = p["ok"]
+    AMBER = p["warn"]
+    TEXT = p["text"]
+    MUTED = p["muted"]
+    WHITE = p["white"]
+    LOG_TEXT = p["log_text"]
+    TITLE_TEXT = p["title"]
+    SUBTITLE_TEXT = p["subtitle"]
+    TAGLINE = p["tagline"]
+    BANNER = p["banner"]
+    return name
+
 
 FONT_UI = ("Microsoft YaHei UI", 10)
 FONT_UI_B = ("Microsoft YaHei UI", 10, "bold")
@@ -73,18 +185,21 @@ def blend(a: str, b: str, t: float) -> str:
     return "#%02x%02x%02x" % tuple(int(x + (y - x) * t) for x, y in zip(ca, cb))
 
 
+set_theme(_load_theme())
+
+
 # ============================================================================
 # HUD 装饰控件：斜切角面板 / 流光进度条 / 脉冲状态灯
 # ============================================================================
 class HudFrame(tk.Frame):
     """带斜切角描边与角落刻线的战术面板。"""
 
-    def __init__(self, master, accent: str = CYAN, cut: int = 12, **kw):
+    def __init__(self, master, accent: str | None = None, **kw):
         kw.setdefault("bg", PANEL)
         kw.setdefault("highlightthickness", 0)
         super().__init__(master, **kw)
-        self.accent = accent
-        self.cut = max(8, int(cut * UI_SCALE))
+        self.accent = accent or CYAN
+        self.cut = max(0, int(HUD_CUT * UI_SCALE))
         self._in_redraw = False
         self.canvas = tk.Canvas(self, bg=kw["bg"], highlightthickness=0, bd=0)
         self.canvas.pack(fill="both", expand=True)
@@ -109,13 +224,28 @@ class HudFrame(tk.Frame):
             return
         c = self.canvas
         c.delete("hud")
-        cut = self.cut
-        pts = [cut, 1, w - 1, 1, w - 1, h - cut, w - cut, h - 1, 1, h - 1, 1, cut]
-        c.create_polygon(pts, outline=blend(self.accent, LINE, 0.45), fill="", width=1, tags="hud")
-        c.create_line(cut, 1, cut + 28, 1, fill=self.accent, width=2, tags="hud")
-        c.create_line(1, cut, 1, cut + 20, fill=self.accent, width=2, tags="hud")
-        c.create_line(w - cut - 28, h - 1, w - cut, h - 1, fill=self.accent, width=2, tags="hud")
-        c.create_line(w - 1, h - cut - 20, w - 1, h - cut, fill=self.accent, width=2, tags="hud")
+        style = HUD_STYLE
+        cut = self.cut if style in ("hud", "tech") else 0
+        if cut:
+            pts = [cut, 1, w - 1, 1, w - 1, h - cut, w - cut, h - 1, 1, h - 1, 1, cut]
+            c.create_polygon(pts, outline=blend(self.accent, LINE, 0.45), fill="", width=1, tags="hud")
+            if style == "hud":
+                c.create_line(cut, 1, cut + 28, 1, fill=self.accent, width=2, tags="hud")
+                c.create_line(1, cut, 1, cut + 20, fill=self.accent, width=2, tags="hud")
+                c.create_line(w - cut - 28, h - 1, w - cut, h - 1, fill=self.accent, width=2, tags="hud")
+                c.create_line(w - 1, h - cut - 20, w - 1, h - cut, fill=self.accent, width=2, tags="hud")
+            else:  # tech：精密仪表刻度
+                c.create_line(cut, 1, w - 1, 1, fill=self.accent, width=1, tags="hud")
+                for i in range(4):
+                    x = w - 20 - i * 8
+                    c.create_line(x, h - 1, x, h - (7 if i == 0 else 4),
+                                  fill=self.accent, width=1, tags="hud")
+        else:
+            c.create_rectangle(1, 1, w - 2, h - 2, outline=LINE, width=1, tags="hud")
+            c.create_line(1, 2, min(w - 2, 60), 2,
+                          fill=self.accent, width=3 if style == "pop" else 2, tags="hud")
+            if style == "pop":
+                c.create_rectangle(w - 34, 1, w - 2, 4, fill=PURPLE, outline="", tags="hud")
         pad = int(14 * UI_SCALE)
         c.coords(self.body_window, pad, int(12 * UI_SCALE))
         c.itemconfigure(self.body_window,
@@ -132,13 +262,13 @@ class HudFrame(tk.Frame):
 class NeonButton(tk.Canvas):
     """带悬停发光与斜切角的霓虹按钮。"""
 
-    def __init__(self, master, text: str, command=None, accent: str = CYAN,
+    def __init__(self, master, text: str, command=None, accent: str | None = None,
                  width: int = 180, height: int = 40, primary: bool = False):
         super().__init__(master, width=int(width * UI_SCALE), height=int(height * UI_SCALE),
                          bg=BG, highlightthickness=0, bd=0)
         self.text = text
         self.command = command
-        self.accent = accent
+        self.accent = accent or CYAN
         self.primary = primary
         self.hover = False
         self.disabled = False
@@ -167,19 +297,33 @@ class NeonButton(tk.Canvas):
         if w < 4 or h < 4:
             return
         self.delete("all")
-        cut = max(8, int(10 * UI_SCALE))
+        cut = max(0, int((min(HUD_CUT, 10) if HUD_STYLE in ("hud", "tech") else 0) * UI_SCALE))
         accent = MUTED if self.disabled else self.accent
-        fill = PANEL_ALT if self.disabled else (
-            blend(BG_DEEP, accent, 0.28 if self.hover else (0.20 if self.primary else 0.10))
-        )
-        outline = blend(LINE, accent, 0.3 if self.disabled else (1.0 if self.hover else 0.75))
-        pts = [cut, 1, w - 1, 1, w - 1, h - cut, w - cut, h - 1, 1, h - 1, 1, cut]
-        if self.primary and not self.disabled:
-            self.create_polygon(pts, fill=blend(BG_DEEP, accent, 0.12 if self.hover else 0.07), outline="")
-        self.create_polygon(pts, fill=fill, outline=outline, width=2 if self.primary else 1)
-        self.create_line(cut, 1, cut + 22, 1, fill=accent, width=2)
-        self.create_line(w - cut - 22, h - 1, w - cut, h - 1, fill=accent, width=2)
-        fg = MUTED if self.disabled else (WHITE if self.primary else blend(TEXT, accent, 0.35))
+        if DARK:
+            fill = PANEL_ALT if self.disabled else blend(
+                BG_DEEP, accent, 0.28 if self.hover else (0.20 if self.primary else 0.10))
+            outline = blend(LINE, accent, 0.3 if self.disabled else (1.0 if self.hover else 0.75))
+            fg = MUTED if self.disabled else (WHITE if self.primary else blend(TEXT, accent, 0.35))
+        else:
+            if self.primary and not self.disabled:
+                fill = blend(accent, WHITE, 0.12 if self.hover else 0.0)
+                outline = fill
+                fg = WHITE
+            else:
+                fill = PANEL_ALT if self.disabled else blend(
+                    PANEL, accent, 0.18 if self.hover else 0.07)
+                outline = LINE if self.disabled else blend(LINE, accent, 0.6 if self.hover else 0.32)
+                fg = MUTED if self.disabled else blend(TEXT, accent, 0.45)
+        if cut:
+            pts = [cut, 1, w - 1, 1, w - 1, h - cut, w - cut, h - 1, 1, h - 1, 1, cut]
+            self.create_polygon(pts, fill=fill, outline=outline, width=2 if self.primary else 1)
+            self.create_line(cut, 1, cut + 22, 1, fill=accent, width=2)
+            self.create_line(w - cut - 22, h - 1, w - cut, h - 1, fill=accent, width=2)
+        else:
+            self.create_rectangle(1, 1, w - 2, h - 2, fill=fill,
+                                  outline=outline, width=2 if self.primary else 1)
+            if HUD_STYLE == "pop" and self.primary and not self.disabled:
+                self.create_rectangle(1, h - 4, w - 2, h - 2, fill=PURPLE, outline="")
         self.create_text(w / 2, h / 2, text=self.text, fill=fg,
                          font=("Microsoft YaHei UI", 11, "bold"), tags="label")
 
@@ -221,19 +365,23 @@ class EnergyBar(tk.Canvas):
         bar_w = int((w - 4) * self.value)
         if bar_w > 2:
             color = GREEN if self.value >= 1.0 else CYAN if self.value < 0.85 else PURPLE
-            self.create_rectangle(2, 2, 2 + bar_w, h - 3, fill=blend(BG_DEEP, color, 0.42), outline="")
+            self.create_rectangle(2, 2, 2 + bar_w, h - 3,
+                                  fill=blend(BG_DEEP, color, 0.42 if DARK else 0.82), outline="")
             self.create_rectangle(2, 2, 2 + bar_w, 5, fill=color, outline="")
-            if self.value < 1.0:
+            if self.value < 1.0 and DARK:
                 glow_x = 2 + int(bar_w * self.phase)
                 self.create_line(glow_x, 6, glow_x, h - 4, fill=WHITE, width=2)
-            self.create_line(2 + bar_w, 1, 2 + bar_w, h - 2, fill=color, width=2)
-        # 分段刻度
-        for i in range(1, 20):
-            x = int(w * i / 20)
-            self.create_line(x, h - 7, x, h - 2, fill=blend(LINE, CYAN, 0.25), width=1)
+            if DARK:
+                self.create_line(2 + bar_w, 1, 2 + bar_w, h - 2, fill=color, width=2)
+        if DARK:
+            # 分段刻度
+            for i in range(1, 20):
+                x = int(w * i / 20)
+                self.create_line(x, h - 7, x, h - 2, fill=blend(LINE, CYAN, 0.25), width=1)
         pct = f"{int(self.value * 100):3d}%"
+        pct_fg = WHITE if (not DARK and self.value > 0.88) else (TEXT if self.value >= 1 else MUTED)
         self.create_text(w - 10, h / 2, text=f"{pct}  {self.label}", anchor="e",
-                         fill=TEXT if self.value >= 1 else MUTED, font=FONT_MONO)
+                         fill=pct_fg, font=FONT_MONO)
 
 
 class HudEntry(tk.Frame):
@@ -241,16 +389,25 @@ class HudEntry(tk.Frame):
 
     def __init__(self, master, label: str, default: str = "", mono: bool = False,
                  placeholder: str = "", browse: bool = False, is_file: bool = False,
-                 accent: str = CYAN):
+                 accent: str | None = None, inline: bool = False):
         super().__init__(master, bg=PANEL)
-        self.accent = accent
+        self.accent = accent or CYAN
         self.browse = browse
         self.is_file = is_file
         self.placeholder = placeholder
         self.var = tk.StringVar(value=default)
-        tk.Label(self, text=label, bg=PANEL, fg=MUTED, font=FONT_UI_B, anchor="w").pack(fill="x")
-        row = tk.Frame(self, bg=PANEL)
-        row.pack(fill="x", pady=(4, 0))
+        if inline:
+            row = tk.Frame(self, bg=PANEL)
+            row.pack(fill="x", pady=(5, 0))
+            holder = tk.Frame(row, bg=PANEL, width=int(150 * UI_SCALE))
+            holder.pack(side="left", fill="y")
+            holder.pack_propagate(False)
+            tk.Label(holder, text=label, bg=PANEL, fg=MUTED,
+                     font=FONT_UI_B, anchor="w").pack(fill="x")
+        else:
+            tk.Label(self, text=label, bg=PANEL, fg=MUTED, font=FONT_UI_B, anchor="w").pack(fill="x")
+            row = tk.Frame(self, bg=PANEL)
+            row.pack(fill="x", pady=(3, 0))
         self.outline = tk.Frame(row, bg=LINE, padx=1, pady=1)
         self.outline.pack(fill="x", side="left", expand=True)
         self.entry = tk.Entry(
@@ -259,7 +416,7 @@ class HudEntry(tk.Frame):
             font=FONT_MONO if mono else FONT_UI,
             highlightthickness=0,
         )
-        self.entry.pack(fill="x", ipady=7, padx=9)
+        self.entry.pack(fill="x", ipady=4, padx=9)
         if placeholder:
             self.entry.insert(0, placeholder)
             self.entry.configure(fg=MUTED)
@@ -299,6 +456,14 @@ class HudEntry(tk.Frame):
         val = self.var.get().strip().strip('"\'')
         return "" if val == self.placeholder else val
 
+    def set_value(self, value: str):
+        """恢复输入内容，并按占位符规则同步文字颜色。"""
+        self.var.set(value)
+        if self.placeholder:
+            is_ph = value == self.placeholder
+            self.entry.configure(fg=MUTED if is_ph else TEXT)
+            self.outline.configure(bg=LINE)
+
 
 # ============================================================================
 # 线程安全输出重定向
@@ -333,28 +498,12 @@ class NeonVideoApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("NEON CORE  //  视频捕获终端")
-        self.root.geometry(f"{int(980 * UI_SCALE)}x{int(800 * UI_SCALE)}")
-        self.root.minsize(int(900 * UI_SCALE), int(700 * UI_SCALE))
+        self.root.geometry(f"{int(1080 * UI_SCALE)}x{int(1000 * UI_SCALE)}")
+        self.root.minsize(int(960 * UI_SCALE), int(780 * UI_SCALE))
         self.root.configure(bg=BG)
         self.root.resizable(True, True)
         self._set_icon()
-        style = ttk.Style(self.root)
-        try:
-            style.theme_use("clam")
-        except Exception:
-            pass
-        style.configure(
-            "Neon.TCombobox",
-            fieldbackground=BG_DEEP, background=BG_DEEP, foreground=TEXT,
-            selectbackground=blend(BG_DEEP, CYAN, 0.35), selectforeground=WHITE,
-            bordercolor=LINE, arrowcolor=CYAN, padding=6,
-        )
-        style.map(
-            "Neon.TCombobox",
-            fieldbackground=[("readonly", BG_DEEP), ("active", PANEL_ALT)],
-            foreground=[("readonly", TEXT)],
-            arrowcolor=[("active", PURPLE)],
-        )
+        self._apply_ttk_style()
 
         self.q: queue.Queue = queue.Queue()
         self.worker: threading.Thread | None = None
@@ -363,6 +512,8 @@ class NeonVideoApp:
         self.proc_lock = threading.Lock()
         self._orig_subprocess_run = vd.subprocess.run
         self.start_time = 0.0
+        self.log_lines: list[tuple[str, str]] = []
+        self.outer: tk.Frame | None = None
 
         self._build_background()
         self._build_ui()
@@ -370,6 +521,26 @@ class NeonVideoApp:
         self._scan_engines()
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def _apply_ttk_style(self):
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except Exception:
+            pass
+        style.configure(
+            "Neon.TCombobox",
+            fieldbackground=BG_DEEP, background=BG_DEEP, foreground=TEXT,
+            selectbackground=blend(BG_DEEP, CYAN, 0.35 if DARK else 0.18),
+            selectforeground=TEXT if DARK else WHITE,
+            bordercolor=LINE, arrowcolor=CYAN, padding=6,
+        )
+        style.map(
+            "Neon.TCombobox",
+            fieldbackground=[("readonly", BG_DEEP), ("active", PANEL_ALT)],
+            foreground=[("readonly", TEXT)],
+            arrowcolor=[("active", PURPLE)],
+        )
 
     def _set_icon(self):
         ico = Path(__file__).with_name("neon_icon.ico")
@@ -390,15 +561,27 @@ class NeonVideoApp:
         def draw(event=None):
             w, h = bg.winfo_width(), bg.winfo_height()
             bg.delete("all")
-            step = 36
-            for x in range(0, w, step):
-                bg.create_line(x, 0, x, h, fill="#0B1322", width=1)
-            for y in range(0, h, step):
-                bg.create_line(0, y, w, y, fill="#0B1322", width=1)
-            bg.create_polygon([w - 260, 0, w, 0, w, 190],
-                              fill=blend(BG, PURPLE, 0.08), outline="")
-            bg.create_polygon([0, h - 160, 200, h, 0, h],
-                              fill=blend(BG, CYAN, 0.06), outline="")
+            if GRID_STEP:
+                for x in range(0, w, GRID_STEP):
+                    bg.create_line(x, 0, x, h, fill=GRID, width=1)
+                for y in range(0, h, GRID_STEP):
+                    bg.create_line(0, y, w, y, fill=GRID, width=1)
+            if HUD_STYLE == "hud":
+                bg.create_polygon([w - 260, 0, w, 0, w, 190],
+                                  fill=blend(BG, PURPLE, 0.08), outline="")
+                bg.create_polygon([0, h - 160, 200, h, 0, h],
+                                  fill=blend(BG, CYAN, 0.06), outline="")
+            elif HUD_STYLE == "tech":
+                bg.create_polygon([w - 340, 0, w, 0, w, 260],
+                                  fill=blend(BG, CYAN, 0.07), outline="")
+                for y in range(0, h, 36):
+                    bg.create_line(0, y, w, y, fill=blend(BG, CYAN, 0.04), width=1)
+            elif HUD_STYLE == "pop":
+                bg.create_oval(w - 150, -70, w + 60, 140, fill=blend(BG, AMBER, 0.22), outline="")
+                bg.create_oval(-80, h - 150, 110, h + 40, fill=blend(BG, CYAN, 0.16), outline="")
+                bg.create_oval(w - 60, h - 90, w + 40, h + 10, fill=blend(BG, PURPLE, 0.12), outline="")
+            else:
+                bg.create_rectangle(0, 0, w, 4, fill=blend(BG, CYAN, 0.18), outline="")
 
         bg.bind("<Configure>", draw)
         self._draw_bg = draw
@@ -406,24 +589,41 @@ class NeonVideoApp:
     # ------------------------------------------------------------------
     # 主布局
     # ------------------------------------------------------------------
-    def _build_ui(self):
+    def _build_ui(self, start_anim: bool = True):
         outer = tk.Frame(self.root, bg=BG)
         outer.place(relx=0.5, rely=0.5, anchor="center", relwidth=1.0, relheight=1.0)
+        self.outer = outer
 
-        # 顶部标题 HUD
+        # 顶部标题 HUD：第一行标题 + 配色切换，第二行标语 + 状态灯
         header = tk.Frame(outer, bg=BG)
         header.pack(fill="x", padx=18, pady=(14, 6))
-        title_col = tk.Frame(header, bg=BG)
+        title_row = tk.Frame(header, bg=BG)
+        title_row.pack(fill="x")
+        title_col = tk.Frame(title_row, bg=BG)
         title_col.pack(side="left")
-        tk.Label(title_col, text="NEON CORE", bg=BG, fg=CYAN,
+        tk.Label(title_col, text=TITLE_TEXT, bg=BG, fg=CYAN,
                  font=("Bahnschrift", 24, "bold")).pack(side="left")
-        tk.Label(title_col, text="  //  视频捕获终端", bg=BG, fg=TEXT,
-                 font=("Microsoft YaHei UI", 15, "bold")).pack(side="left", pady=(6, 0))
-        tk.Label(title_col, text="ZERO-DEPENDENCY  ·  MAX QUALITY  ·  AUTO COOKIE",
-                 bg=BG, fg=MUTED, font=FONT_MONO).pack(anchor="w", pady=(2, 0))
+        tk.Label(title_col, text=("  //  " if DARK else "  ·  ") + SUBTITLE_TEXT,
+                 bg=BG, fg=TEXT, font=("Microsoft YaHei UI", 15, "bold")).pack(side="left", pady=(6, 0))
 
-        status_col = tk.Frame(header, bg=BG)
-        status_col.pack(side="right", pady=(4, 0))
+        # 配色切换器
+        theme_col = tk.Frame(title_row, bg=BG)
+        theme_col.pack(side="right", pady=(10, 0))
+        tk.Label(theme_col, text="配色", bg=BG, fg=MUTED, font=FONT_UI_B).pack(side="left", padx=(16, 6))
+        self.theme_var = tk.StringVar(value=PALETTES[THEME]["label"])
+        theme_combo = ttk.Combobox(
+            theme_col, textvariable=self.theme_var,
+            values=[PALETTES[k]["label"] for k in THEME_ORDER],
+            state="readonly", style="Neon.TCombobox", font=FONT_UI, width=21,
+        )
+        theme_combo.pack(side="left")
+        theme_combo.bind("<<ComboboxSelected>>", self._on_theme_change)
+
+        sub_row = tk.Frame(header, bg=BG)
+        sub_row.pack(fill="x", pady=(2, 0))
+        tk.Label(sub_row, text=TAGLINE, bg=BG, fg=MUTED, font=FONT_MONO).pack(side="left")
+        status_col = tk.Frame(sub_row, bg=BG)
+        status_col.pack(side="right")
         self.lamp = tk.Canvas(status_col, width=18, height=18, bg=BG, highlightthickness=0)
         self.lamp.pack(side="left", padx=(0, 8))
         self.status_label = tk.Label(status_col, text="系统就绪 / STANDBY", bg=BG,
@@ -434,9 +634,14 @@ class NeonVideoApp:
         main = tk.Frame(outer, bg=BG)
         main.pack(fill="both", expand=True, padx=18, pady=(4, 8))
 
+        # 左右分栏（按权重分配，保证右侧日志区始终有足够宽度）
+        main.columnconfigure(0, weight=11)
+        main.columnconfigure(1, weight=9)
+        main.rowconfigure(0, weight=1)
+
         # 左侧：任务配置
         left = HudFrame(main, accent=CYAN)
-        left.pack(side="left", fill="both", expand=True, padx=(0, 8))
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         body = left.body
         body.configure(width=500)
         tk.Label(body, text="01  //  任务参数", bg=PANEL, fg=CYAN,
@@ -444,15 +649,15 @@ class NeonVideoApp:
 
         self.url = HudEntry(body, "视频网址  /  TARGET URL",
                             placeholder="粘贴 mp4 / m3u8 直链或 B站、YouTube 等播放页地址")
-        self.url.pack(fill="x", pady=(0, 12))
+        self.url.pack(fill="x", pady=(0, 6))
 
         default_dir = str(Path.home() / "Videos")
         self.out_dir = HudEntry(body, "保存目录  /  OUTPUT PATH", default=default_dir, browse=True)
-        self.out_dir.pack(fill="x", pady=(0, 12))
+        self.out_dir.pack(fill="x", pady=(0, 6))
 
         self.filename = HudEntry(body, "自定义文件名（可选）  /  FILENAME",
                                  placeholder="留空则自动从视频标题推断")
-        self.filename.pack(fill="x", pady=(0, 12))
+        self.filename.pack(fill="x", pady=(0, 6))
 
         # 高级配置
         adv = tk.LabelFrame(body, text=" 02  //  登录态与防盗链  ", bg=PANEL, fg=PURPLE,
@@ -460,7 +665,7 @@ class NeonVideoApp:
                             highlightthickness=1, labelanchor="nw")
         adv.pack(fill="x", pady=(2, 0))
         adv_inner = tk.Frame(adv, bg=PANEL)
-        adv_inner.pack(fill="x", padx=12, pady=(18, 12))
+        adv_inner.pack(fill="x", padx=12, pady=(10, 6))
 
         tk.Label(adv_inner, text="Cookie 来源", bg=PANEL, fg=MUTED, font=FONT_UI_B,
                  anchor="w").pack(fill="x")
@@ -469,24 +674,24 @@ class NeonVideoApp:
                              values=[label for label, _ in BROWSERS], state="readonly",
                              style="Neon.TCombobox", font=FONT_UI)
         combo.current(0)
-        combo.pack(fill="x", pady=(4, 10))
+        combo.pack(fill="x", pady=(3, 5))
         combo.bind("<<ComboboxSelected>>", self._on_browser_change)
 
-        self.cookie_file = HudEntry(adv_inner, "cookies.txt 路径（可选）",
-                                    browse=True, is_file=True)
-        self.cookie_file.pack(fill="x", pady=(0, 10))
-        self.raw_cookie = HudEntry(adv_inner, "原始 Cookie（可选）", mono=True,
+        self.cookie_file = HudEntry(adv_inner, "cookies.txt",
+                                    browse=True, is_file=True, inline=True)
+        self.cookie_file.pack(fill="x", pady=(0, 4))
+        self.raw_cookie = HudEntry(adv_inner, "原始 Cookie", mono=True, inline=True,
                                    placeholder="SESSDATA=xxx; bili_jct=xxx")
-        self.raw_cookie.pack(fill="x", pady=(0, 10))
-        self.referer = HudEntry(adv_inner, "Referer（可选）", mono=True,
+        self.raw_cookie.pack(fill="x", pady=(0, 4))
+        self.referer = HudEntry(adv_inner, "Referer", mono=True, inline=True,
                                 placeholder="默认取视频网址所属站点")
-        self.referer.pack(fill="x", pady=(0, 10))
-        self.ua = HudEntry(adv_inner, "User-Agent", default=vd.UA, mono=True)
+        self.referer.pack(fill="x", pady=(0, 4))
+        self.ua = HudEntry(adv_inner, "User-Agent", default=vd.UA, mono=True, inline=True)
         self.ua.pack(fill="x")
 
         # 操作按钮区
         actions = tk.Frame(body, bg=PANEL)
-        actions.pack(fill="x", pady=(18, 4))
+        actions.pack(fill="x", pady=(10, 2))
         self.start_btn = NeonButton(actions, "▶  开始捕获  /  START", command=self._start,
                                     accent=CYAN, width=210, height=46, primary=True)
         self.start_btn.pack(side="left")
@@ -500,7 +705,7 @@ class NeonVideoApp:
 
         # 右侧：进度与终端日志
         right = HudFrame(main, accent=PURPLE)
-        right.pack(side="right", fill="both", expand=True, padx=(8, 0))
+        right.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
         rbody = right.body
         rbody.configure(width=380)
         tk.Label(rbody, text="03  //  实时状态", bg=PANEL, fg=PURPLE,
@@ -516,37 +721,105 @@ class NeonVideoApp:
                  font=("Microsoft YaHei UI", 11, "bold"), anchor="w").pack(fill="x", pady=(0, 6))
         log_wrap = tk.Frame(rbody, bg=LINE, padx=1, pady=1)
         log_wrap.pack(fill="both", expand=True)
-        self.log = tk.Text(log_wrap, bg=BG_DEEP, fg="#B8E6F5", font=FONT_MONO,
+        self.log = tk.Text(log_wrap, bg=BG_DEEP, fg=LOG_TEXT, font=FONT_MONO,
                            relief="flat", bd=0, wrap="word", state="disabled",
                            highlightthickness=0, padx=10, pady=8)
         self.log.pack(fill="both", expand=True)
-        self.log.tag_configure("sys", foreground=CYAN)
+        self.log.tag_configure("sys", foreground=SYS)
         self.log.tag_configure("ok", foreground=GREEN)
         self.log.tag_configure("err", foreground=PINK)
         self.log.tag_configure("warn", foreground=AMBER)
         self.log.tag_configure("dim", foreground=MUTED)
-        self.log.tag_configure("info", foreground="#B8E6F5")
+        self.log.tag_configure("info", foreground=LOG_TEXT)
 
         # 底部引擎状态栏
         footer = tk.Frame(outer, bg=BG)
         footer.pack(fill="x", padx=18, pady=(0, 10))
         self.engine_label = tk.Label(footer, text="", bg=BG, fg=MUTED, font=FONT_MONO, anchor="w")
         self.engine_label.pack(side="left")
-        tk.Label(footer, text="仅供保存您有权保存的内容  ·  NEON CORE v1.0",
-                 bg=BG, fg=blend(MUTED, LINE, 0.3), font=FONT_MONO).pack(side="right")
+        tk.Label(footer, text=f"仅供保存您有权保存的内容  ·  {TITLE_TEXT} v1.1",
+                 bg=BG, fg=MUTED, font=FONT_MONO).pack(side="right")
 
-        self._animate_lamp()
+        if start_anim:
+            self._animate_lamp()
 
     def _animate_lamp(self):
         t = (time.monotonic() * 1.6) % 2
         color = AMBER if self.running else GREEN
         bright = 0.45 + 0.55 * abs(1 - t)
+        base = BG if DARK else blend(BG, color, 0.22)
         self.lamp.delete("all")
-        self.lamp.create_oval(3, 3, 15, 15, fill=blend(BG, color, bright * 0.35),
-                              outline=blend(BG, color, 0.6), width=1)
-        self.lamp.create_oval(6, 6, 12, 12, fill=blend(BG, color, bright))
+        self.lamp.create_oval(3, 3, 15, 15, fill=blend(base, color, bright * 0.35),
+                              outline=blend(base, color, 0.6), width=1)
+        self.lamp.create_oval(6, 6, 12, 12, fill=blend(base, color, bright))
         self.bar.pulse()
         self.root.after(90, self._animate_lamp)
+
+    def _on_theme_change(self, _event=None):
+        name = THEME_BY_LABEL.get(self.theme_var.get())
+        if not name or name == THEME:
+            return
+        set_theme(name)
+        _save_theme(name)
+        idle = not self.running
+        if idle:
+            self.log_lines.clear()
+        self._rebuild_ui()
+        if idle:
+            self._print_banner(f"配色已切换：{PALETTES[name]['label']}")
+        else:
+            self._log(f"配色已切换：{PALETTES[name]['label']}", "sys")
+
+    def _rebuild_ui(self):
+        """切换配色时重建界面，保留输入内容、运行状态与日志。"""
+        state = {
+            attr: getattr(self, attr).var.get()
+            for attr in ("url", "out_dir", "filename", "cookie_file", "raw_cookie", "referer", "ua")
+        }
+        state["browser"] = self.browser_var.get()
+        state["bar_value"] = self.bar.value
+        state["bar_label"] = self.bar.label
+        state["detail_text"] = self.detail.cget("text")
+        state["status_text"] = self.status_label.cget("text")
+        state["engine_text"] = self.engine_label.cget("text")
+        state["running"] = self.running
+
+        if self.outer is not None:
+            self.outer.destroy()
+        self.root.configure(bg=BG)
+        self._apply_ttk_style()
+        self._draw_bg()
+        self._build_ui(start_anim=False)
+
+        for attr, value in state.items():
+            if attr in ("url", "out_dir", "filename", "cookie_file", "raw_cookie", "referer", "ua"):
+                getattr(self, attr).set_value(value)
+        self.browser_var.set(state["browser"])
+        self.bar.set(state["bar_value"], state["bar_label"])
+        self.detail.configure(text=state["detail_text"])
+        self.status_label.configure(text=state["status_text"])
+        self.engine_label.configure(text=state["engine_text"])
+        self.start_btn.set_disabled(state["running"])
+        self.stop_btn.set_disabled(not state["running"])
+
+        # 按新主题重新着色状态文字
+        if "失败" in state["detail_text"]:
+            self.detail.configure(fg=PINK)
+        elif "完成" in state["detail_text"]:
+            self.detail.configure(fg=GREEN)
+        elif state["running"]:
+            self.detail.configure(fg=CYAN)
+        else:
+            self.detail.configure(fg=MUTED)
+        if "失败" in state["status_text"]:
+            self.status_label.configure(fg=PINK)
+        elif state["running"]:
+            self.status_label.configure(fg=AMBER)
+        else:
+            self.status_label.configure(fg=GREEN)
+
+        for text, tag in list(self.log_lines):
+            self._log(text, tag, record=False)
 
     def _on_browser_change(self, _event=None):
         if BROWSER_LABELS.get(self.browser_var.get()) == "none":
@@ -559,24 +832,25 @@ class NeonVideoApp:
                  f"ffmpeg: {'OK' if ffmpeg else '未装'}",
                  "画质: 最高可用"]
         self.engine_label.configure(text="   |   ".join(parts))
-        banner = [
-            "███╗   ██╗███████╗ ██████╗ ███╗   ██╗",
-            "████╗  ██║██╔════╝██╔═══██╗████╗  ██║",
-            "██╔██╗ ██║█████╗  ██║   ██║██╔██╗ ██║",
-            "██║╚██╗██║██╔══╝  ██║   ██║██║╚██╗██║",
-            "██║ ╚████║███████╗╚██████╔╝██║ ╚████║",
-            "╚═╝  ╚═══╝╚══════╝ ╚═════╝ ╚═╝  ╚═══╝",
-        ]
-        for line in banner:
-            self._log(line, "sys")
-        self._log("  CORE ONLINE  //  MAX QUALITY LOCKED  //  v1.0", "ok")
-        self._log("  在左侧输入视频网址与保存目录，点击「开始捕获」", "dim")
+        self._print_banner()
         if not ytdlp:
             self._log("未检测到 yt-dlp，播放页网址可能无法解析（建议 uv tool install yt-dlp）", "warn")
         if not ffmpeg:
             self._log("未检测到 ffmpeg，高清音视频可能无法自动合并", "warn")
 
-    def _log(self, text: str, tag: str = "info"):
+    def _print_banner(self, note: str | None = None):
+        for line in BANNER:
+            self._log(line, "sys")
+        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.1", "ok")
+        self._log("  在左侧输入视频网址与保存目录，点击「开始捕获」；右上角可随时切换配色", "dim")
+        if note:
+            self._log(note, "sys")
+
+    def _log(self, text: str, tag: str = "info", record: bool = True):
+        if record:
+            self.log_lines.append((text, tag))
+            if len(self.log_lines) > 600:
+                del self.log_lines[:len(self.log_lines) - 600]
         self.log.configure(state="normal")
         self.log.insert("end", text + "\n", tag)
         self.log.see("end")
