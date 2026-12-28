@@ -2,6 +2,12 @@
 
 输入视频网址和保存目录，自动把视频下载到指定位置。**只用 Python 标准库，零第三方依赖，拿来就能跑。**
 
+## 直接下载
+
+[![下载 NeonVideo.exe](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-NeonVideo.exe-2F5D52?style=for-the-badge)](https://github.com/dream-swan/video-downloader/releases/latest/download/NeonVideo.exe)
+
+双击 exe 就能用，不需要装 Python。这个链接会自动指向最新一个 Release 的附件；也可以在 [Releases 页面](https://github.com/dream-swan/video-downloader/releases) 查看各版本的更新说明与历史附件。
+
 ## 能做什么
 
 - **视频直链**：mp4 / webm / mov / mkv / flv 等，流式下载，支持服务器允许时的断点续传
