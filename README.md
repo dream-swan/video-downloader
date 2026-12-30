@@ -1,6 +1,6 @@
-# 通用视频下载器
+# 通用视频与音乐下载器
 
-输入视频网址和保存目录，自动把视频下载到指定位置。**只用 Python 标准库，零第三方依赖，拿来就能跑。**
+输入视频或音乐网址和保存目录，自动把媒体保存到指定位置。**只用 Python 标准库，零第三方依赖，拿来就能跑。**
 
 ## 直接下载
 
@@ -27,12 +27,13 @@
 - **视频直链**：mp4 / webm / mov / mkv / flv 等，流式下载，支持服务器允许时的断点续传
 - **HLS (m3u8)**：自动从多个画质档位里挑码率最高的一档，下载分片并合并成 mp4；支持 AES-128 加密
 - **平台网页**：装有 yt-dlp 时自动接管 B站 / YouTube / 抖音等页面，默认取最高画质的视频流加最佳音频并合并成 mp4；没装也会尝试从网页源码里提取媒体直链
+- **音乐模式（只取音频）**：下载模式选「音乐 · 只取音频」或命令行加 `--audio` —— 输入音乐网址（mp3 / m4a / flac / ogg / wav 等直链或音频页）直接保存音频；输入视频网址则只提取其中的音轨，输出为 m4a / mp3，不下载画面
 - **登录态与防盗链**：支持浏览器 Cookie 自动读取、cookies.txt、原始 Cookie、自定义 Referer 与 User-Agent
 - 自动推断文件名、清理非法字符、带终端进度显示
 
 ## 图形界面（推荐）
 
-双击 `dist/NeonVideo.exe` 即可打开视频捕获终端，不需要装 Python。填入网址和保存目录，点「开始捕获」即可，实时显示终端日志与能量条进度；支持选择 Cookie 来源、cookies.txt、原始 Cookie、Referer、User-Agent 和自定义文件名，还能一键终止或打开保存目录。
+双击 `dist/NeonVideo.exe` 即可打开视频捕获终端，不需要装 Python。在「01 任务参数」里选好下载模式（「视频 · 最高画质」或「音乐 · 只取音频」），填入网址和保存目录，点「开始捕获」即可，实时显示终端日志与能量条进度；支持选择 Cookie 来源、cookies.txt、原始 Cookie、Referer、User-Agent 和自定义文件名，还能一键终止或打开保存目录。
 
 右上角「配色」下拉可随时切换六套主题，选择会自动记住：
 
@@ -74,7 +75,7 @@ pyinstaller --noconfirm --onefile --windowed --clean --icon neon_icon.ico --name
 python video_downloader.py
 ```
 
-按提示依次输入「视频网址」和「保存地址（文件夹路径）」即可，目录不存在会自动创建。
+按提示依次输入「网址」和「保存地址（文件夹路径）」即可，目录不存在会自动创建。
 
 也可以直接用命令行参数：
 
@@ -83,12 +84,15 @@ python video_downloader.py "https://example.com/video.mp4" "D:/Videos"
 python video_downloader.py "https://example.com/index.m3u8" "D:/Videos" --filename 我的视频.mp4
 python video_downloader.py "https://www.bilibili.com/video/BV..." "D:/Videos" --cookies-from-browser chrome
 python video_downloader.py "https://example.com/play.html" "D:/Videos" --cookies cookies.txt --referer "https://example.com/"
+python video_downloader.py "https://example.com/song.mp3" "D:/Music" --audio
+python video_downloader.py "https://www.bilibili.com/video/BV..." "D:/Music" --audio
 ```
 
 | 参数                             | 说明                                                                                                |
 | ------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `url`                          | 视频网址，支持直链、m3u8 或视频平台页面                                                                            |
+| `url`                          | 视频或音乐网址，支持直链、m3u8 或平台页面                                                                           |
 | `out_dir`                      | 保存目录，不存在会自动创建                                                                                     |
+| `--audio`, `-a`                | 音乐模式：音乐网址直接下载，视频网址只提取音轨（不下载画面）                                                                  |
 | `--filename`, `-f`             | 自定义保存的文件名                                                                                         |
 | `--referer`, `-r`              | 防盗链来源页，默认取网址所属站点                                                                                  |
 | `--user-agent`, `-u`           | 自定义 User-Agent                                                                                    |
@@ -96,7 +100,7 @@ python video_downloader.py "https://example.com/play.html" "D:/Videos" --cookies
 | `--cookies`, `-c`              | Netscape 格式 `cookies.txt` 路径，优先级高于浏览器读取                                                           |
 | `--cookie`                     | 原始 Cookie 请求头，如 `"SESSDATA=xxx; bili_jct=xxx"`                                                    |
 
-画质固定取当前登录态能拿到的最高档：yt-dlp 使用 `bv*+ba/b` 并合并为 mp4。以 B站为例，未登录时最高通常是 1080P；登录大会员后才能解锁 1080P 高码率与 4K，此时 `--cookies-from-browser auto` 会自动从已登录的浏览器里挑出码率最高的那一家。
+画质固定取当前登录态能拿到的最高档：yt-dlp 使用 `bv*+ba/b` 并合并为 mp4。以 B站为例，未登录时最高通常是 1080P；登录大会员后才能解锁 1080P 高码率与 4K，此时 `--cookies-from-browser auto` 会自动从已登录的浏览器里挑出码率最高的那一家。加 `--audio` 后改用 `ba/b` 只取最佳音轨，有 ffmpeg 时再抽出音频流（保留原始编码、不重编码降质）。
 
 首次使用会自动探测浏览器并记住该站点的最佳登录态（缓存在 `%LOCALAPPDATA%\NeonVideo\browser_cache.json`，7 天有效），之后下载直接复用、省去每次几秒的探测等待；如果登录态失效或下载失败，缓存会自动作废并重新探测。
 
@@ -109,7 +113,7 @@ uv tool install yt-dlp                                   # 支持 B站 / YouTube
 python -m pip install --break-system-packages cryptography  # 纯 Python 模式解密 AES-128 加密的 m3u8
 ```
 
-另外把 `ffmpeg` 加入 PATH 后，平台网页的音视频会自动合并成一个 mp4，m3u8 也会优先交给 ffmpeg 处理，兼容性和稳定性更好。
+另外把 `ffmpeg` 加入 PATH 后，平台网页的音视频会自动合并成一个 mp4，m3u8 会优先交给 ffmpeg 处理，音乐模式下从视频网址提取音轨也依赖 ffmpeg（优先无损复制音轨，编码不兼容时再转码为 mp3），兼容性和稳定性更好。
 
 ## 常见情况
 

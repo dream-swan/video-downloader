@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""NEON CORE // 视频捕获终端 —— 通用视频下载器的图形界面。
+"""NEON CORE // 视频捕获终端 —— 通用视频 / 音乐下载器的图形界面。
 
 完全复用 video_downloader.py 的下载内核，支持直链 / m3u8 / 平台网页、
-浏览器 Cookie 自动探测、最高画质合并输出。
+浏览器 Cookie 自动探测、最高画质视频与最佳音轨音乐两种模式。
 
 运行：
     python video_downloader_gui.py
@@ -29,6 +29,8 @@ from tkinter import filedialog, messagebox, ttk
 
 import video_downloader as vd
 
+MODE_VIDEO = "视频 · 最高画质"
+MODE_AUDIO = "音乐 · 只取音频"
 
 # ============================================================================
 # 视觉主题：六套可切换配色（霓虹暗夜 / 清新简约 / 炫酷科技 / 鲜艳明丽 / 流萤浅色 / 流萤深色）
@@ -564,6 +566,14 @@ class HudEntry(tk.Frame):
             btn = NeonButton(row, "选择", command=self._choose, accent=PURPLE, width=86, height=40)
             btn.pack(side="right", padx=(8, 0))
 
+    def set_placeholder(self, text: str):
+        """更新灰字提示；当前仍是旧提示或空时才替换，不覆盖用户输入。"""
+        old = self.placeholder
+        self.placeholder = text
+        if self.var.get() == old or not self.var.get().strip():
+            self.var.set(text)
+            self.entry.configure(fg=MUTED)
+
     def _focus_in(self, _event=None):
         self.outline.configure(bg=self.accent)
         if self.var.get() == self.placeholder:
@@ -834,10 +844,24 @@ class NeonVideoApp:
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         body = left.body
         body.configure(width=560)
-        tk.Label(body, text=f"{sec_pfx}01  //  任务参数", bg=PANEL, fg=CYAN,
-                 font=("Microsoft YaHei UI", 14, "bold"), anchor="w").pack(fill="x", pady=(0, 10))
+        sec01 = tk.Frame(body, bg=PANEL)
+        sec01.pack(fill="x", pady=(0, 10))
+        tk.Label(sec01, text=f"{sec_pfx}01  //  任务参数", bg=PANEL, fg=CYAN,
+                 font=("Microsoft YaHei UI", 14, "bold"), anchor="w").pack(side="left")
+        mode_col = tk.Frame(sec01, bg=PANEL)
+        mode_col.pack(side="right", padx=(0, 4))
+        tk.Label(mode_col, text="下载模式", bg=PANEL, fg=MUTED,
+                 font=FONT_UI_B).pack(side="left", padx=(0, 6))
+        self.mode_var = tk.StringVar(value=MODE_VIDEO)
+        mode_combo = ttk.Combobox(
+            mode_col, textvariable=self.mode_var,
+            values=[MODE_VIDEO, MODE_AUDIO], state="readonly",
+            style="Neon.TCombobox", font=FONT_UI, width=18,
+        )
+        mode_combo.pack(side="left")
+        mode_combo.bind("<<ComboboxSelected>>", self._on_mode_change)
 
-        self.url = HudEntry(body, "视频网址  /  TARGET URL",
+        self.url = HudEntry(body, "视频或音乐网址  /  TARGET URL",
                             placeholder="粘贴 mp4 / m3u8 直链或 B站、YouTube 等播放页地址")
         self.url.pack(fill="x", pady=(0, 6))
 
@@ -846,7 +870,7 @@ class NeonVideoApp:
         self.out_dir.pack(fill="x", pady=(0, 6))
 
         self.filename = HudEntry(body, "自定义文件名（可选）  /  FILENAME",
-                                 placeholder="留空则自动从视频标题推断")
+                                 placeholder="留空则自动从标题推断")
         self.filename.pack(fill="x", pady=(0, 6))
 
         # 高级配置
@@ -945,7 +969,7 @@ class NeonVideoApp:
         footer.pack(fill="x", padx=18, pady=(0, 10))
         self.engine_label = tk.Label(footer, text="", bg=BG, fg=MUTED, font=FONT_MONO, anchor="w")
         self.engine_label.pack(side="left")
-        tk.Label(footer, text=f"仅供保存您有权保存的内容  ·  {TITLE_TEXT} v1.6",
+        tk.Label(footer, text=f"仅供保存您有权保存的内容  ·  {TITLE_TEXT} v1.7",
                  bg=BG, fg=MUTED, font=FONT_MONO).pack(side="right")
 
         if start_anim:
@@ -1057,6 +1081,7 @@ class NeonVideoApp:
             for attr in ("url", "out_dir", "filename", "cookie_file", "raw_cookie", "referer", "ua")
         }
         state["browser"] = self.browser_var.get()
+        state["mode"] = self.mode_var.get()
         state["bar_value"] = self.bar.value
         state["bar_label"] = self.bar.label
         state["detail_text"] = self.detail.cget("text")
@@ -1080,6 +1105,8 @@ class NeonVideoApp:
             if attr in ("url", "out_dir", "filename", "cookie_file", "raw_cookie", "referer", "ua"):
                 getattr(self, attr).set_value(value)
         self.browser_var.set(state["browser"])
+        self.mode_var.set(state["mode"])
+        self._sync_mode_hints()
         self.bar.set(state["bar_value"], state["bar_label"])
         self.detail.configure(text=state["detail_text"])
         self.status_label.configure(text=state["status_text"])
@@ -1106,6 +1133,21 @@ class NeonVideoApp:
         for text, tag in list(self.log_lines):
             self._log(text, tag, record=False)
 
+    def _sync_mode_hints(self):
+        """按当前下载模式更新输入框的灰字提示，不覆盖已填内容。"""
+        audio = self.mode_var.get() == MODE_AUDIO
+        self.url.set_placeholder(
+            "粘贴 mp3 / m4a 音乐直链，或视频网址（只取其中音轨）" if audio
+            else "粘贴 mp4 / m3u8 直链或 B站、YouTube 等播放页地址"
+        )
+        self.filename.set_placeholder(
+            "留空则自动从音乐标题推断" if audio else "留空则自动从标题推断"
+        )
+
+    def _on_mode_change(self, _event=None):
+        self._sync_mode_hints()
+        self._log(f"模式已切换：{self.mode_var.get()}", "sys")
+
     def _on_browser_change(self, _event=None):
         if BROWSER_LABELS.get(self.browser_var.get()) == "none":
             self._log("提示：不使用浏览器登录态，平台页面将只取免登录可用的画质。", "warn")
@@ -1121,13 +1163,13 @@ class NeonVideoApp:
         if not ytdlp:
             self._log("未检测到 yt-dlp，播放页网址可能无法解析（建议 uv tool install yt-dlp）", "warn")
         if not ffmpeg:
-            self._log("未检测到 ffmpeg，高清音视频可能无法自动合并", "warn")
+            self._log("未检测到 ffmpeg，高清音视频合并与视频抽音轨将不可用", "warn")
 
     def _print_banner(self, note: str | None = None):
         for line in BANNER:
             self._log(line, "sys")
-        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.6", "ok")
-        self._log("  在左侧输入视频网址与保存目录，点击「开始捕获」；右上角可随时切换配色", "dim")
+        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.7", "ok")
+        self._log("  在左侧输入视频或音乐网址，选好下载模式，点击「开始捕获」；右上角可随时切换配色", "dim")
         if note:
             self._log(note, "sys")
         self._show_quote()
@@ -1149,7 +1191,7 @@ class NeonVideoApp:
                 low = line.lower()
                 if "下载失败" in line or "error" in low or "失败" in line or "traceback" in low:
                     tag = "err"
-                elif "完成" in line or "已保存" in line or "逐字节" in line:
+                elif "完成" in line or "已保存" in line or "已保存音轨" in line or "逐字节" in line:
                     tag = "ok"
                 elif "cookie" in low or "已读取" in line or "画质" in line or "个画质" in line:
                     tag = "sys"
@@ -1228,13 +1270,18 @@ class NeonVideoApp:
             return
         url = self.url.get()
         out = self.out_dir.get()
+        if url == self.url.placeholder:
+            url = ""
+        if self.filename.get() == self.filename.placeholder:
+            self.filename.var.set("")
         if not url or not out:
-            messagebox.showwarning("缺少参数", "请填写视频网址和保存目录。", parent=self.root)
+            messagebox.showwarning("缺少参数", "请填写网址和保存目录。", parent=self.root)
             return
         if not url.startswith(("http://", "https://")):
-            messagebox.showwarning("网址格式", "视频网址需要以 http:// 或 https:// 开头。", parent=self.root)
+            messagebox.showwarning("网址格式", "网址需要以 http:// 或 https:// 开头。", parent=self.root)
             return
 
+        audio_only = self.mode_var.get() == MODE_AUDIO
         browser = BROWSER_LABELS.get(self.browser_var.get(), "auto")
         cfg = vd.RequestConfig(
             cookie=self.raw_cookie.get() or None,
@@ -1247,14 +1294,18 @@ class NeonVideoApp:
         self.running = True
         self.start_time = time.monotonic()
         self.bar.set(0.0, "INITIALIZING")
-        self.detail.configure(text="正在初始化任务，最高画质模式已锁定...", fg=CYAN)
+        self.detail.configure(
+            text="正在初始化任务，最佳音轨模式已锁定..." if audio_only
+            else "正在初始化任务，最高画质模式已锁定...",
+            fg=CYAN,
+        )
         self.status_label.configure(text="捕获中 / CAPTURING", fg=AMBER)
         self.start_btn.set_disabled(True)
         self.stop_btn.set_disabled(False)
         self._log("=" * 58, "sys")
         self._log(f"TARGET  {url}", "sys")
         self._log(f"OUTPUT  {out}", "sys")
-        self._log(f"COOKIE  {browser}  |  QUALITY  bv*+ba (MAX)", "sys")
+        self._log(f"COOKIE  {browser}  |  MODE  {'BEST AUDIO' if audio_only else 'MAX VIDEO'}", "sys")
 
         vd.subprocess.run = self._tracked_run
         old_out, old_err = sys.stdout, sys.stderr
@@ -1266,6 +1317,7 @@ class NeonVideoApp:
                 result = vd.download(
                     url, Path(out).expanduser(), filename=filename, cfg=cfg,
                     cookie_file=cookie_file, cookies_from_browser=browser,
+                    audio_only=audio_only,
                 )
                 elapsed = time.monotonic() - self.start_time
                 self.root.after(0, lambda: self._done(True, result, elapsed))

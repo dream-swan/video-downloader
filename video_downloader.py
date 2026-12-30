@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""通用视频下载器：输入视频网址和保存目录，自动把视频保存到该目录下。
+"""通用视频 / 音乐下载器：输入网址和保存目录，自动把媒体保存到该目录下。
 
 零第三方依赖即可运行（只用 Python 标准库）：
   - 视频直链：.mp4 / .webm / .mov / .mkv / .flv 等，或 Content-Type 为 video/*
+  - 音频直链：.mp3 / .m4a / .flac / .ogg / .opus / .wav / .aac 等，或 Content-Type 为 audio/*
   - HLS 播放列表：.m3u8，自动选最高码率、下载并合并分片
 
 可选增强（装了会自动启用，没装也不影响基本功能）：
   pip install yt-dlp        # 支持 B站 / YouTube / 抖音 等平台网页地址
   pip install cryptography  # 纯 Python 模式解密 AES-128 加密的 m3u8
-  ffmpeg 加入 PATH          # 更稳地合并 m3u8、处理复杂音视频流
+  ffmpeg 加入 PATH          # 合并 m3u8、从视频里抽取音轨、音频格式处理
 
 用法：
   python video_downloader.py
   python video_downloader.py <视频网址> <保存目录>
+  python video_downloader.py <视频网址> <保存目录> --audio        # 只取视频里的音频
+  python video_downloader.py <音乐网址> <保存目录> --audio        # 直接下载音乐
   python video_downloader.py <视频网址> <保存目录> --filename 我的视频.mp4
   python video_downloader.py <视频网址> <保存目录> --cookies-from-browser edge
   python video_downloader.py <视频网址> <保存目录> --cookies cookies.txt --referer https://example.com/
 
-平台网页默认取最高画质（最高码率视频 + 最佳音频），传入登录 cookie 后
-可下载 4K / 1080P 高码率等需要登录的档位。
+平台网页默认取最高画质（最高码率视频 + 最佳音频）；加 --audio 则只取最佳音轨，
+传入登录 cookie 后可下载 4K / 1080P 高码率等需要登录的档位。
 """
 
 from __future__ import annotations
@@ -46,6 +49,8 @@ UA = (
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 VIDEO_EXTS = {".mp4", ".m4v", ".webm", ".mov", ".mkv", ".flv", ".avi", ".ts", ".wmv"}
+AUDIO_EXTS = {".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wav", ".wma"}
+MEDIA_EXTS = VIDEO_EXTS | AUDIO_EXTS | {".m3u8"}
 TIMEOUT = 30
 MAX_HTML_BYTES = 2 * 1024 * 1024
 # Windows 下静默启动 yt-dlp / ffmpeg，避免弹出一闪而过的控制台黑框
@@ -129,7 +134,7 @@ def sanitize_filename(name: str, default: str = "video") -> str:
 
 def guess_ext(content_type: str, url: str) -> str:
     ext = Path(urllib.parse.urlparse(url).path).suffix.lower()
-    if ext in VIDEO_EXTS or ext == ".m3u8":
+    if ext in MEDIA_EXTS:
         return ext
     ct = content_type.lower()
     if "mpegurl" in ct:
@@ -142,6 +147,18 @@ def guess_ext(content_type: str, url: str) -> str:
         "video/x-flv": ".flv",
         "video/mp2t": ".ts",
         "video/x-msvideo": ".avi",
+        "audio/mpeg": ".mp3",
+        "audio/mp3": ".mp3",
+        "audio/mp4": ".m4a",
+        "audio/x-m4a": ".m4a",
+        "audio/aac": ".aac",
+        "audio/flac": ".flac",
+        "audio/x-flac": ".flac",
+        "audio/ogg": ".ogg",
+        "audio/opus": ".opus",
+        "audio/wav": ".wav",
+        "audio/x-wav": ".wav",
+        "audio/webm": ".webm",
     }
     for key, value in mapping.items():
         if key in ct:
@@ -149,7 +166,15 @@ def guess_ext(content_type: str, url: str) -> str:
     return ".mp4"
 
 
-def name_from_headers(url: str, headers, content_type: str) -> str:
+def guess_audio_ext(content_type: str, url: str) -> str:
+    """音频模式下推断保存后缀，默认 .m4a（视频抽音轨的常见无损容器）。"""
+    ext = guess_ext(content_type, url)
+    if ext in AUDIO_EXTS or ext == ".m3u8":
+        return ext
+    return ".m4a"
+
+
+def name_from_headers(url: str, headers, content_type: str, kind: str = "video") -> str:
     """依次从 Content-Disposition、URL 路径推断文件名。"""
     cd = headers.get("Content-Disposition", "")
     m = re.search(r"filename\*\s*=\s*(?:UTF-8'')?([^;]+)", cd, re.I)
@@ -159,9 +184,10 @@ def name_from_headers(url: str, headers, content_type: str) -> str:
     if m:
         return sanitize_filename(m.group(1))
     basename = Path(urllib.parse.urlparse(url).path).name
-    if basename and Path(basename).suffix.lower() in VIDEO_EXTS:
+    if basename and Path(basename).suffix.lower() in MEDIA_EXTS:
         return sanitize_filename(basename)
-    return sanitize_filename("video" + guess_ext(content_type, url))
+    ext = guess_audio_ext(content_type, url) if kind == "audio" else guess_ext(content_type, url)
+    return sanitize_filename(kind + ext)
 
 
 class Progress:
@@ -196,9 +222,9 @@ def download_direct(url: str, out_path: Path, cfg: RequestConfig | None = None, 
     if resp is None:
         resp = open_url(url, cfg)
     content_type = resp.headers.get("Content-Type", "")
-    if "text/html" in content_type.lower() and out_path.suffix.lower() in VIDEO_EXTS:
-        # 有些站点对无效直链返回 HTML 错误页，避免把网页存成 .mp4
-        raise RuntimeError("该地址返回的不是视频文件（是网页），请确认是否为视频直链")
+    if "text/html" in content_type.lower() and out_path.suffix.lower() in MEDIA_EXTS:
+        # 有些站点对无效直链返回 HTML 错误页，避免把网页存成 .mp4 / .mp3
+        raise RuntimeError("该地址返回的不是媒体文件（是网页），请确认是否为直链")
 
     total = int(resp.headers.get("Content-Length") or 0)
     existing = out_path.stat().st_size if out_path.exists() else 0
@@ -387,6 +413,41 @@ def download_hls(url: str, out_path: Path, cfg: RequestConfig | None = None, dep
     return out_path
 
 
+def extract_audio_from_video(url: str, out_path: Path, cfg: RequestConfig | None = None) -> Path:
+    """从视频直链只抽出音轨：优先无损复制，容器不兼容时再转码为 mp3。"""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError(
+            "从视频地址提取音频需要 ffmpeg，请先安装并把 ffmpeg 加入 PATH"
+            "（参考 README 的安装说明）"
+        )
+    # 视频直链推断出的名字可能带 .mp4/.webm 等后缀，抽出的音轨统一改成音频后缀
+    if out_path.suffix.lower() in VIDEO_EXTS or not out_path.suffix:
+        out_path = out_path.with_suffix(".m4a")
+
+    hdrs = (cfg or RequestConfig()).headers(url)
+    headers = "".join(f"{k}: {v}\r\n" for k, v in hdrs.items())
+
+    def run(extra: list[str]) -> subprocess.CompletedProcess:
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+               "-headers", headers, "-i", url, "-vn"] + extra + [str(out_path)]
+        return subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW)
+
+    print("  识别为视频直链，只提取其中的音轨...")
+    result = run(["-c:a", "copy"])
+    if result.returncode == 0 and out_path.exists() and out_path.stat().st_size > 0:
+        print(f"  已保存音轨：{out_path.name}（{format_size(out_path.stat().st_size)}）")
+        return out_path
+
+    # 音轨编码和目标容器不兼容时（如 PCM / Vorbis），转码成通用 mp3
+    out_path = out_path.with_suffix(".mp3")
+    result = run(["-c:a", "libmp3lame", "-q:a", "2"])
+    if result.returncode != 0 or not out_path.exists() or out_path.stat().st_size == 0:
+        raise RuntimeError(f"提取音频失败：{result.stderr.strip()[:300]}")
+    print(f"  已保存音轨：{out_path.name}（{format_size(out_path.stat().st_size)}）")
+    return out_path
+
+
 BROWSERS = ("edge", "chrome", "firefox", "chromium", "brave")
 
 
@@ -397,16 +458,19 @@ def build_ytdlp_cmd(
     cookie_file: str | None,
     cookies_from_browser: str | None,
     simulate: bool = False,
+    audio_only: bool = False,
 ) -> list[str]:
-    """拼装 yt-dlp 命令：最高画质 + Cookie / User-Agent / Referer。"""
+    """拼装 yt-dlp 命令：最高画质或最佳音轨 + Cookie / User-Agent / Referer。"""
     has_cli = shutil.which("yt-dlp") is not None
     cmd = [shutil.which("yt-dlp")] if has_cli else [sys.executable, "-m", "yt_dlp"]
-    cmd += [
-        "--no-playlist",
-        "-f", "bv*+ba/b",
-        "--merge-output-format", "mp4",
-        "--user-agent", cfg.user_agent,
-    ]
+    cmd += ["--no-playlist", "--user-agent", cfg.user_agent]
+    if audio_only:
+        cmd += ["-f", "ba/b"]
+        if shutil.which("ffmpeg") is not None:
+            # 只抽音频、保留原始最高音质编码，不重编码降质
+            cmd += ["-x", "--audio-format", "best"]
+    else:
+        cmd += ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]
     if cfg.referer:
         cmd += ["--referer", cfg.referer]
     if cfg.cookie:
@@ -464,7 +528,8 @@ def invalidate_browser_cache(url: str):
         _save_browser_cache(data)
 
 
-def detect_browser_cookie(url: str, out_dir: Path, cfg: RequestConfig, cookie_file: str | None) -> str | None:
+def detect_browser_cookie(url: str, out_dir: Path, cfg: RequestConfig,
+                          cookie_file: str | None, audio_only: bool = False) -> str | None:
     """优先复用同站点上次选出的最佳浏览器，没有缓存时并行探测以缩短等待。"""
     key = _site_key(url)
     now = time.time()
@@ -483,7 +548,8 @@ def detect_browser_cookie(url: str, out_dir: Path, cfg: RequestConfig, cookie_fi
 
     def probe(item: tuple[int, str]) -> tuple[int, float, str]:
         idx, browser = item
-        cmd = build_ytdlp_cmd(url, out_dir, cfg, cookie_file, browser, simulate=True) + ["-J"]
+        cmd = build_ytdlp_cmd(url, out_dir, cfg, cookie_file, browser,
+                              simulate=True, audio_only=audio_only) + ["-J"]
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=60,
                                     creationflags=NO_WINDOW)
@@ -517,8 +583,9 @@ def try_ytdlp(
     cfg: RequestConfig,
     cookie_file: str | None = None,
     cookies_from_browser: str | None = "auto",
+    audio_only: bool = False,
 ) -> bool:
-    """若安装了 yt-dlp，以最高画质处理平台网页。返回是否成功下载。"""
+    """若安装了 yt-dlp，以最高画质或最佳音轨处理平台网页。返回是否成功下载。"""
     has_cli = shutil.which("yt-dlp") is not None
     has_mod = importlib.util.find_spec("yt_dlp") is not None
     if not (has_cli or has_mod):
@@ -526,47 +593,51 @@ def try_ytdlp(
 
     browser = None
     if not cookie_file and cookies_from_browser == "auto":
-        browser = detect_browser_cookie(url, out_dir, cfg, None)
+        browser = detect_browser_cookie(url, out_dir, cfg, None, audio_only)
     elif cookies_from_browser and cookies_from_browser != "auto":
         browser = cookies_from_browser
 
-    cmd = build_ytdlp_cmd(url, out_dir, cfg, cookie_file, browser)
+    valid_exts = (AUDIO_EXTS | {".webm"}) if audio_only else VIDEO_EXTS
+
+    def new_files(before: set[str]) -> set[str]:
+        return {
+            p.name for p in out_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in valid_exts
+        } - before
+
+    cmd = build_ytdlp_cmd(url, out_dir, cfg, cookie_file, browser, audio_only=audio_only)
     before = {p.name for p in out_dir.iterdir() if p.is_file()}
-    print("  识别为视频平台页面，按最高画质调用 yt-dlp 解析...")
+    mode = "最佳音轨" if audio_only else "最高画质"
+    print(f"  识别为平台页面，按{mode}调用 yt-dlp 解析...")
     result = subprocess.run(cmd, creationflags=NO_WINDOW)
-    after = {
-        p.name for p in out_dir.iterdir()
-        if p.is_file() and p.suffix.lower() in VIDEO_EXTS
-    }
-    if result.returncode == 0 and (after - before):
+    if result.returncode == 0 and new_files(before):
         return True
     invalidate_browser_cache(url)
     print("  浏览器 Cookie 读取失败或下载中断，尝试不带 Cookie 重试...")
-    fallback = build_ytdlp_cmd(url, out_dir, cfg, None, None)
+    fallback = build_ytdlp_cmd(url, out_dir, cfg, None, None, audio_only=audio_only)
     result = subprocess.run(fallback, creationflags=NO_WINDOW)
-    after = {
-        p.name for p in out_dir.iterdir()
-        if p.is_file() and p.suffix.lower() in VIDEO_EXTS
-    }
-    return result.returncode == 0 and bool(after - before)
+    return result.returncode == 0 and bool(new_files(before))
 
 
-def extract_media_links(page_html: str, page_url: str) -> list[str]:
-    """从网页源码里捞 mp4 / m3u8 等媒体直链。"""
+def extract_media_links(page_html: str, page_url: str, prefer_audio: bool = False) -> list[str]:
+    """从网页源码里捞 mp4 / m3u8 / mp3 / m4a 等媒体直链。"""
     raw = page_html.replace("\\u0026", "&").replace("\\/", "/")
     raw = html_mod.unescape(raw)
+    exts = "|".join(sorted(MEDIA_EXTS, key=len, reverse=True)).lstrip(".")
     pattern = re.compile(
-        r'https?://[^\s"\'<>\\]+?\.(?:mp4|m4v|webm|mov|mkv|m3u8)(?:\?[^\s"\'<>\\]*)?',
+        rf'https?://[^\s"\'<>\\]+?\.(?:{exts})(?:\?[^\s"\'<>\\]*)?',
         re.I,
     )
     found = []
     for link in pattern.findall(raw):
         if link not in found:
             found.append(link)
-    for m in re.finditer(r'<(?:source|video)[^>]+src=["\']([^"\']+)["\']', raw, re.I):
+    for m in re.finditer(r'<(?:source|video|audio)[^>]+src=["\']([^"\']+)["\']', raw, re.I):
         link = urllib.parse.urljoin(page_url, html_mod.unescape(m.group(1)))
         if link not in found:
             found.append(link)
+    if prefer_audio:
+        found.sort(key=lambda u: Path(urllib.parse.urlparse(u).path).suffix.lower() not in AUDIO_EXTS)
     return found
 
 
@@ -577,15 +648,18 @@ def download(
     cfg: RequestConfig | None = None,
     cookie_file: str | None = None,
     cookies_from_browser: str | None = "auto",
+    audio_only: bool = False,
     depth: int = 0,
 ) -> Path:
-    """主流程：自动判断直链 / m3u8 / 网页，并保存到 out_dir。"""
+    """主流程：自动判断直链 / m3u8 / 网页，按视频或音频模式保存到 out_dir。"""
     if depth > 2:
-        raise RuntimeError("跳转层数过多，未能定位到视频文件")
+        raise RuntimeError("跳转层数过多，未能定位到媒体文件")
     config = cfg or RequestConfig()
     out_dir.mkdir(parents=True, exist_ok=True)
     print(f"\n地址：{url}")
     print(f"目录：{out_dir}")
+    if audio_only:
+        print("模式：音乐 / 只取音轨")
 
     try:
         resp = open_url(url, config)
@@ -598,6 +672,7 @@ def download(
     content_type = resp.headers.get("Content-Type", "")
     head = resp.read(512)
     resp.close()
+    url_ext = Path(urllib.parse.urlparse(final_url).path).suffix.lower()
 
     # 1) HLS
     if is_hls(final_url, content_type, head) or head.lstrip().startswith(b"#EXTM3U"):
@@ -605,44 +680,65 @@ def download(
             name = sanitize_filename(filename)
         else:
             stem = Path(urllib.parse.urlparse(final_url).path).stem
-            name = sanitize_filename(stem or "video") + ".mp4"
+            ext = ".m4a" if audio_only else ".mp4"
+            name = sanitize_filename(stem or ("audio" if audio_only else "video")) + ext
         return download_hls(final_url, out_dir / name, config)
 
-    # 2) 视频直链
+    # 2) 音频直链：音乐网址本身就是音频文件，直接保存
+    is_audio = "audio/" in content_type.lower() or url_ext in AUDIO_EXTS
+    if is_audio:
+        name = sanitize_filename(filename) if filename else name_from_headers(
+            final_url, {}, content_type, kind="audio")
+        if not Path(name).suffix:
+            name += guess_audio_ext(content_type, final_url)
+        resp = open_url(final_url, config)
+        return download_direct(final_url, out_dir / name, config, resp)
+
+    # 3) 视频直链：音乐模式下仅抽出音轨，视频模式直接保存
     is_video = (
         "video/" in content_type.lower()
         or "octet-stream" in content_type.lower()
-        or Path(urllib.parse.urlparse(final_url).path).suffix.lower() in VIDEO_EXTS
+        or url_ext in VIDEO_EXTS
     )
     if is_video:
+        if audio_only:
+            name = sanitize_filename(filename) if filename else name_from_headers(
+                final_url, {}, content_type, kind="audio")
+            if not Path(name).suffix:
+                name += ".m4a"
+            return extract_audio_from_video(final_url, out_dir / name, config)
         name = sanitize_filename(filename) if filename else name_from_headers(final_url, {}, content_type)
         if not Path(name).suffix:
             name += guess_ext(content_type, final_url)
         resp = open_url(final_url, config)
         return download_direct(final_url, out_dir / name, config, resp)
 
-    # 3) 网页：先试 yt-dlp，再从源码提取媒体链接
-    if try_ytdlp(final_url, out_dir, config, cookie_file, cookies_from_browser):
+    # 4) 网页：先试 yt-dlp，再从源码提取媒体链接
+    if try_ytdlp(final_url, out_dir, config, cookie_file, cookies_from_browser, audio_only):
         return out_dir
     with open_url(final_url, config) as page_resp:
         page_html = page_resp.read(MAX_HTML_BYTES).decode("utf-8", errors="replace")
-    links = extract_media_links(page_html, final_url)
+    links = extract_media_links(page_html, final_url, prefer_audio=audio_only)
     if links:
         print(f"  从网页中找到 {len(links)} 个媒体地址，尝试下载第一个")
-        return download(links[0], out_dir, filename, config, cookie_file, cookies_from_browser, depth + 1)
+        return download(links[0], out_dir, filename, config, cookie_file,
+                        cookies_from_browser, audio_only, depth + 1)
 
+    kind = "音乐" if audio_only else "视频"
     raise RuntimeError(
-        "没能从该网址解析出视频。若是 B站/YouTube/抖音等平台页面，"
+        f"没能从该网址解析出{kind}。若是 B站/YouTube/抖音等平台页面，"
         "请先执行 uv tool install yt-dlp 后重试；若是需要登录或签名鉴权的地址，"
         "请用 --cookies-from-browser 或 --cookies 提供登录态，"
-        "也可以复制浏览器里的视频直链（.mp4 / .m3u8）再运行。"
+        "也可以复制浏览器里的媒体直链（.mp4 / .m3u8 / .mp3 / .m4a）再运行。"
     )
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="输入视频网址和保存目录，自动以最高画质下载视频")
-    parser.add_argument("url", nargs="?", help="视频网址（网页地址或 mp4 / m3u8 直链）")
+    parser = argparse.ArgumentParser(description="输入视频或音乐网址和保存目录，自动下载媒体文件")
+    parser.add_argument("url", nargs="?", help="视频或音乐网址（网页地址或直链）")
     parser.add_argument("out_dir", nargs="?", help="文件保存目录")
+    parser.add_argument("--audio", "-a", action="store_true",
+                        help="音乐模式：音乐网址直接下载，视频网址只提取其中的音轨")
     parser.add_argument("--filename", "-f", help="自定义保存的文件名，如 我的视频.mp4")
     parser.add_argument("--referer", "-r", help="防盗链 Referer，默认取网址所属站点")
     parser.add_argument("--user-agent", "-u", default=UA, help="自定义 User-Agent")
@@ -654,8 +750,8 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    print("=== 视频下载器 ===")
-    url = (args.url or input("请输入视频网址：")).strip().strip('"\'')
+    print("=== 音乐下载器 ===" if args.audio else "=== 视频下载器 ===")
+    url = (args.url or input("请输入视频或音乐网址：")).strip().strip('"\'')
     out_dir = (args.out_dir or input("请输入保存地址（文件夹路径）：")).strip().strip('"\'')
     if not url or not out_dir:
         print("网址和保存地址都不能为空。")
@@ -668,7 +764,8 @@ def main() -> None:
     browser = None if args.cookies_from_browser == "none" else args.cookies_from_browser
 
     try:
-        download(url, Path(out_dir).expanduser(), args.filename, cfg, args.cookies, browser)
+        download(url, Path(out_dir).expanduser(), args.filename, cfg, args.cookies,
+                 browser, audio_only=args.audio)
     except Exception as exc:  # noqa: BLE001 - 面向终端用户，统一友好报错
         print(f"\n下载失败：{exc}")
         sys.exit(1)
