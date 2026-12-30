@@ -12,7 +12,7 @@
 
 1、下载NeonVideo.exe
 
-2、在你的浏览器上搜索到想要的视频（B站或者油条）
+2、在你的浏览器上搜索到想要的视频（B站或者抖音）
 
 3、复制网址
 
@@ -26,10 +26,45 @@
 
 - **视频直链**：mp4 / webm / mov / mkv / flv 等，流式下载，支持服务器允许时的断点续传
 - **HLS (m3u8)**：自动从多个画质档位里挑码率最高的一档，下载分片并合并成 mp4；支持 AES-128 加密
-- **平台网页**：装有 yt-dlp 时自动接管 B站 / YouTube / 抖音等页面，默认取最高画质的视频流加最佳音频并合并成 mp4；没装也会尝试从网页源码里提取媒体直链
-- **音乐模式（只取音频）**：下载模式选「音乐 · 只取音频」或命令行加 `--audio` —— 输入音乐网址（mp3 / m4a / flac / ogg / wav 等直链或音频页）直接保存音频；输入视频网址则只提取其中的音轨，输出为 m4a / mp3，不下载画面
+- **平台网页**：自动识别主流音视频平台，装有 yt-dlp 时接管 B站 / YouTube / 抖音 / 网易云 / QQ音乐 / 喜马拉雅 / 蜻蜓FM 等页面，默认取最高画质的视频流加最佳音频并合并成 mp4；没装也会尝试从网页源码里提取媒体直链
+- **音乐模式（只取音频）**：下载模式选「音乐 · 只取音频」或命令行加 `--audio` —— 输入音乐直链或 yt-dlp 支持的歌曲页直接保存音频；输入视频网址则只提取其中的音轨，输出为 m4a / mp3，不下载画面
 - **登录态与防盗链**：支持浏览器 Cookie 自动读取、cookies.txt、原始 Cookie、自定义 Referer 与 User-Agent
 - 自动推断文件名、清理非法字符、带终端进度显示
+
+## 支持网站一览：哪些能用，哪些不能
+
+程序会先按域名识别平台，在日志里显示「识别平台：xxx」，再按下表分流。
+
+### 1. 可以直接粘贴网址下载
+
+| 类型 | 站点 / 网址 | 条件与说明 |
+| --- | --- | --- |
+| 通用媒体直链 | 任意站点的 `.mp4 / .webm / .mov / .mkv / .flv / .ts`、`.mp3 / .m4a / .flac / .ogg / .opus / .wav / .aac / .wma`、`.m3u8` | 零第三方依赖；支持断点续传、HLS 最高码率与 AES-128；防盗链需填 Referer / Cookie |
+| 视频平台 | B站 `bilibili.com` / `b23.tv`、YouTube `youtube.com` / `youtu.be`、抖音 `douyin.com` | 需 yt-dlp；高清合并与视频抽音轨需 ffmpeg；B站 4K / 高码率需登录大会员 Cookie |
+| 音乐平台 | 网易云音乐 `music.163.com` | 需 yt-dlp；免费歌曲免登录直接下载，高音质 / 会员内容需登录态且仅限有权内容 |
+| 音乐平台 | QQ音乐 `y.qq.com` | 需 yt-dlp + 浏览器登录态；会员 / 付费歌曲不支持 |
+| 音频平台 | 喜马拉雅 `ximalaya.com`、蜻蜓FM `qingting.fm`、SoundCloud `soundcloud.com` | 需 yt-dlp；部分专辑 / 曲目需登录或会员 |
+
+未列出的站点，只要 yt-dlp 官方支持（可用 `yt-dlp --list-extractors` 查看），也会自动尝试解析；此外程序还会兜底从网页源码里提取媒体直链。音乐模式下输入视频网址，会只提取其中的音轨（需 ffmpeg）。
+
+### 2. 能识别，但不能直接粘贴歌曲页下载
+
+这些站点的网页**不公开音频文件地址**，播放链接需要客户端签名、验证码或登录态向服务器换取，因此粘贴歌曲页网址会直接给出取链指引，而不会空等：
+
+| 平台 | 网址示例 | 为什么不能直接下 |
+| --- | --- | --- |
+| 酷狗音乐 | `kugou.com/mixsong/...`、`kugou.com/yy/html/swiper.html?hash=...` | 页面只给歌曲 hash，播放地址需客户端签名鉴权 |
+| 歌曲宝 | `gequbao.com/music/...` | 页面不公开直链，下载入口带验证码 / 会员限制 |
+| 酷我音乐 | `kuwo.cn/song/...` | 无稳定公开直链，yt-dlp 的酷我解析器已失效（BROKEN） |
+| 咪咕音乐 | `music.migu.cn/...` | yt-dlp 无解析器，播放地址需接口鉴权 |
+
+**怎么下**：在浏览器播放或点击下载 → F12 打开 Network → 筛选「媒体 / Media」→ 找到实际的 `.mp3` / `.m4a` 请求 → 复制完整 URL（含 token 等参数），再连同 Cookie 和对应站点的 Referer 填入程序即可下载。复制来的音频直链走正常下载流程，不受上表限制。
+
+### 3. 明确不支持
+
+- 绕过会员鉴权、VIP / 无损音质解锁、逆向站点签名或验证码、第三方 VIP 解析站
+- 受 DRM 保护的内容，以及需要额外付费购买的曲目 / 专辑
+- 直播流（仅保证点播资源）
 
 ## 图形界面（推荐）
 
@@ -109,7 +144,7 @@ python video_downloader.py "https://www.bilibili.com/video/BV..." "D:/Music" --a
 基本功能不需要下面这些，遇到更复杂的站点时再装：
 
 ```bash
-uv tool install yt-dlp                                   # 支持 B站 / YouTube / 抖音等平台网页
+uv tool install yt-dlp                                   # 支持 B站 / YouTube / 抖音 / 网易云 / QQ音乐等平台网页
 python -m pip install --break-system-packages cryptography  # 纯 Python 模式解密 AES-128 加密的 m3u8
 ```
 
@@ -117,7 +152,7 @@ python -m pip install --break-system-packages cryptography  # 纯 Python 模式�
 
 ## 常见情况
 
-- 需要登录或带签名鉴权的视频：在浏览器开发者工具的 Network 里复制实际的 `.mp4` / `.m3u8` 请求地址，再传给脚本
+- 需要登录或带签名鉴权的音视频（如酷狗、歌曲宝、酷我、咪咕）：在浏览器开发者工具的 Network 里复制实际的 `.mp4` / `.m3u8` / `.mp3` / `.m4a` 请求地址，再连同 Cookie 和 Referer 传给脚本
 - 提示 403 / 防盗链：用 `--referer` 传入视频所在页面的网址
 - 中断后重新运行：直链会自动从断点继续，不会重头下
 

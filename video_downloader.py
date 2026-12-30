@@ -8,9 +8,15 @@
   - HLS 播放列表：.m3u8，自动选最高码率、下载并合并分片
 
 可选增强（装了会自动启用，没装也不影响基本功能）：
-  pip install yt-dlp        # 支持 B站 / YouTube / 抖音 等平台网页地址
+  pip install yt-dlp        # 支持 B站 / YouTube / 抖音 / 网易云 / QQ音乐 等平台网页地址
   pip install cryptography  # 纯 Python 模式解密 AES-128 加密的 m3u8
   ffmpeg 加入 PATH          # 合并 m3u8、从视频里抽取音轨、音频格式处理
+
+平台识别：
+  - 网易云、QQ音乐、B站、YouTube、抖音、喜马拉雅、蜻蜓FM、SoundCloud：
+    自动交给 yt-dlp 解析，免费内容优先免登录直取，需登录时读取浏览器 Cookie
+  - 酷狗、歌曲宝、酷我、咪咕：页面不公开音频直链（需签名 / 验证码 / 登录鉴权），
+    识别后会直接给出从浏览器复制音频直链的操作指引，不绕过站点鉴权
 
 用法：
   python video_downloader.py
@@ -451,6 +457,110 @@ def extract_audio_from_video(url: str, out_path: Path, cfg: RequestConfig | None
 BROWSERS = ("edge", "chrome", "firefox", "chromium", "brave")
 
 
+@dataclass(frozen=True)
+class PlatformInfo:
+    """已识别的音乐 / 视频平台及其处理方式。"""
+
+    key: str
+    name: str
+    mode: str  # "ytdlp" 交给 yt-dlp；"manual" 需从浏览器复制音频直链
+    hint: str = ""
+    referer: str = ""
+    anonymous_ok: bool = False  # 免费内容可免登录获取，无需先探测浏览器 Cookie
+
+
+PLATFORMS: tuple[PlatformInfo, ...] = (
+    PlatformInfo(
+        "kugou", "酷狗音乐", "manual",
+        "歌曲页只提供 hash，播放地址需要客户端签名鉴权；请在浏览器播放该歌曲 → "
+        "F12 → Network → 复制 .mp3/.m4a 音频请求的完整 URL（含 token），"
+        "再连同 Cookie 与 Referer 填入本程序下载。",
+        "https://www.kugou.com/",
+    ),
+    PlatformInfo("netease", "网易云音乐", "ytdlp",
+                 referer="https://music.163.com/", anonymous_ok=True),
+    PlatformInfo("qqmusic", "QQ音乐", "ytdlp", referer="https://y.qq.com/"),
+    PlatformInfo(
+        "gequbao", "歌曲宝", "manual",
+        "歌曲页不直接公开音频直链，下载入口带验证码 / 会员限制；请在浏览器点击下载 → "
+        "F12 → Network → 复制实际 .mp3 音频请求的完整 URL，"
+        "再连同 Cookie 与 Referer 填入本程序下载。",
+        "https://www.gequbao.com/",
+    ),
+    PlatformInfo(
+        "kuwo", "酷我音乐", "manual",
+        "页面不公开稳定音频直链，且 yt-dlp 的酷我解析器已失效；请从浏览器 Network "
+        "复制实际 .mp3/.m4a 音频请求 URL（含时效参数），"
+        "再连同 Cookie 与 Referer 填入本程序下载。",
+        "https://www.kuwo.cn/",
+    ),
+    PlatformInfo(
+        "migu", "咪咕音乐", "manual",
+        "yt-dlp 暂无咪咕解析器，播放地址需站点接口鉴权；请从浏览器 Network "
+        "复制实际音频直链，再连同 Cookie 与 Referer 填入本程序下载。",
+        "https://music.migu.cn/",
+    ),
+    PlatformInfo("ximalaya", "喜马拉雅", "ytdlp",
+                 referer="https://www.ximalaya.com/", anonymous_ok=True),
+    PlatformInfo("qingting", "蜻蜓FM", "ytdlp",
+                 referer="https://www.qingting.fm/", anonymous_ok=True),
+    PlatformInfo("bilibili", "哔哩哔哩", "ytdlp", referer="https://www.bilibili.com/"),
+    PlatformInfo("youtube", "YouTube", "ytdlp", anonymous_ok=True),
+    PlatformInfo("douyin", "抖音", "ytdlp", referer="https://www.douyin.com/"),
+    PlatformInfo("soundcloud", "SoundCloud", "ytdlp", anonymous_ok=True),
+)
+
+PLATFORM_DOMAINS: dict[str, tuple[str, ...]] = {
+    "kugou": ("kugou.com",),
+    "netease": ("music.163.com",),
+    "qqmusic": ("y.qq.com",),
+    "gequbao": ("gequbao.com",),
+    "kuwo": ("kuwo.cn",),
+    "migu": ("migu.cn",),
+    "ximalaya": ("ximalaya.com",),
+    "qingting": ("qingting.fm",),
+    "bilibili": ("bilibili.com", "b23.tv"),
+    "youtube": ("youtube.com", "youtu.be"),
+    "douyin": ("douyin.com", "iesdouyin.com"),
+    "soundcloud": ("soundcloud.com",),
+}
+
+
+def detect_platform(url: str) -> PlatformInfo | None:
+    """按主机名识别主流音乐 / 视频平台，用于自动分流与精准提示。"""
+    host = (urllib.parse.urlparse(url).hostname or "").lower().rstrip(".")
+    for platform in PLATFORMS:
+        for domain in PLATFORM_DOMAINS.get(platform.key, ()):
+            if host == domain or host.endswith("." + domain):
+                return platform
+    return None
+
+
+def guess_page_type(url: str) -> str:
+    """粗略判断页面类型，仅用于日志展示。"""
+    parsed = urllib.parse.urlparse(url)
+    path = (parsed.path + " " + parsed.fragment).lower()
+    if any(k in path for k in ("/song/", "/song?", "mixsong", "swiper.html",
+                               "songdetail", "/music/", "#/song")):
+        return "歌曲页"
+    if any(k in path for k in ("playlist", "mixlist", "album", "/list/")):
+        return "歌单/专辑页"
+    if "/mv" in path or "video" in path:
+        return "视频/MV 页"
+    return "页面"
+
+
+def manual_platform_error(platform: PlatformInfo, url: str) -> RuntimeError:
+    """对无公开直链、需签名 / 验证码鉴权的平台给出可执行的手动取链指引。"""
+    return RuntimeError(
+        f"已识别为{platform.name}（{guess_page_type(url)}），"
+        "但该站不提供可直接下载的公开音频地址。\n"
+        f"  {platform.hint}\n"
+        f"  建议 Referer：{platform.referer}；Cookie 可在 GUI 的「Cookie 来源」选已登录浏览器。\n"
+        "  本程序只下载公开直链或你有权保存的内容，不绕过站点签名 / 验证码 / 会员鉴权。"
+    )
+
+
 def build_ytdlp_cmd(
     url: str,
     out_dir: Path,
@@ -577,6 +687,24 @@ def detect_browser_cookie(url: str, out_dir: Path, cfg: RequestConfig,
     return None
 
 
+def _probe_ytdlp_formats(url: str, out_dir: Path, cfg: RequestConfig, audio_only: bool) -> bool:
+    """快速检查免登录 yt-dlp 是否能取到可用格式，避免免费的音乐平台白等浏览器探测。"""
+    cmd = build_ytdlp_cmd(url, out_dir, cfg, None, None, simulate=True, audio_only=audio_only) + ["-J"]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=45,
+                                creationflags=NO_WINDOW)
+        if result.returncode != 0:
+            return False
+        info = json.loads(result.stdout)
+        formats = info.get("formats") or []
+        if audio_only:
+            return any((f.get("acodec") not in (None, "none")) and (f.get("tbr") or 0) > 0
+                       for f in formats)
+        return any(f.get("vcodec") not in (None, "none") for f in formats)
+    except (ValueError, subprocess.TimeoutExpired, OSError):
+        return False
+
+
 def try_ytdlp(
     url: str,
     out_dir: Path,
@@ -593,7 +721,11 @@ def try_ytdlp(
 
     browser = None
     if not cookie_file and cookies_from_browser == "auto":
-        browser = detect_browser_cookie(url, out_dir, cfg, None, audio_only)
+        platform = detect_platform(url)
+        if platform and platform.anonymous_ok and _probe_ytdlp_formats(url, out_dir, cfg, audio_only):
+            print("  免登录即可获取该内容，跳过浏览器 Cookie 探测")
+        else:
+            browser = detect_browser_cookie(url, out_dir, cfg, None, audio_only)
     elif cookies_from_browser and cookies_from_browser != "auto":
         browser = cookies_from_browser
 
@@ -658,8 +790,17 @@ def download(
     out_dir.mkdir(parents=True, exist_ok=True)
     print(f"\n地址：{url}")
     print(f"目录：{out_dir}")
+    platform = detect_platform(url)
+    if platform:
+        print(f"  识别平台：{platform.name} · {guess_page_type(url)}")
     if audio_only:
         print("模式：音乐 / 只取音轨")
+
+    # 需签名 / 验证码鉴权的平台分享页：无需联网探测，直接给出取链指引
+    if platform and platform.mode == "manual":
+        raw_ext = Path(urllib.parse.urlparse(url).path).suffix.lower()
+        if raw_ext not in MEDIA_EXTS:
+            raise manual_platform_error(platform, url)
 
     try:
         resp = open_url(url, config)
@@ -713,8 +854,12 @@ def download(
         resp = open_url(final_url, config)
         return download_direct(final_url, out_dir / name, config, resp)
 
-    # 4) 网页：先试 yt-dlp，再从源码提取媒体链接
-    if try_ytdlp(final_url, out_dir, config, cookie_file, cookies_from_browser, audio_only):
+    # 4) 需签名 / 验证码鉴权的音乐平台：快速失败并给出手动取链指引
+    if platform and platform.mode == "manual":
+        raise manual_platform_error(platform, url)
+
+    # 5) 网页：先试 yt-dlp（保留原 URL 的 #/song?id= 等片段），再从源码提取媒体链接
+    if try_ytdlp(url, out_dir, config, cookie_file, cookies_from_browser, audio_only):
         return out_dir
     with open_url(final_url, config) as page_resp:
         page_html = page_resp.read(MAX_HTML_BYTES).decode("utf-8", errors="replace")
@@ -724,9 +869,20 @@ def download(
         return download(links[0], out_dir, filename, config, cookie_file,
                         cookies_from_browser, audio_only, depth + 1)
 
+    if platform and platform.mode == "ytdlp":
+        hint = {
+            "qqmusic": "QQ音乐需要登录态：请先在浏览器登录 QQ音乐，并在 GUI 的「Cookie 来源」选对应浏览器。",
+            "netease": "网易云部分歌曲受版权 / 会员限制；免费歌曲可直接下载，会员内容请使用官方客户端。",
+            "ximalaya": "喜马拉雅部分专辑需登录或会员；请在浏览器登录后重试。",
+            "qingting": "蜻蜓FM 部分音频需登录；请在浏览器登录后重试。",
+        }.get(platform.key)
+        if hint:
+            print(f"  提示：{hint}")
+
     kind = "音乐" if audio_only else "视频"
+    target = f"{platform.name}网址" if platform else "该网址"
     raise RuntimeError(
-        f"没能从该网址解析出{kind}。若是 B站/YouTube/抖音等平台页面，"
+        f"没能从{target}解析出{kind}。若是 B站/YouTube/抖音/网易云/QQ音乐等平台页面，"
         "请先执行 uv tool install yt-dlp 后重试；若是需要登录或签名鉴权的地址，"
         "请用 --cookies-from-browser 或 --cookies 提供登录态，"
         "也可以复制浏览器里的媒体直链（.mp4 / .m3u8 / .mp3 / .m4a）再运行。"

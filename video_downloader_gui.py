@@ -1137,7 +1137,7 @@ class NeonVideoApp:
         """按当前下载模式更新输入框的灰字提示，不覆盖已填内容。"""
         audio = self.mode_var.get() == MODE_AUDIO
         self.url.set_placeholder(
-            "粘贴 mp3 / m4a 音乐直链，或视频网址（只取其中音轨）" if audio
+            "粘贴音乐平台歌曲页 / mp3 直链，或视频网址（只取音轨）" if audio
             else "粘贴 mp4 / m3u8 直链或 B站、YouTube 等播放页地址"
         )
         self.filename.set_placeholder(
@@ -1168,7 +1168,7 @@ class NeonVideoApp:
     def _print_banner(self, note: str | None = None):
         for line in BANNER:
             self._log(line, "sys")
-        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.7", "ok")
+        self._log(f"  {TITLE_TEXT} ONLINE  //  MAX QUALITY LOCKED  //  v1.8", "ok")
         self._log("  在左侧输入视频或音乐网址，选好下载模式，点击「开始捕获」；右上角可随时切换配色", "dim")
         if note:
             self._log(note, "sys")
