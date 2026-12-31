@@ -41,7 +41,7 @@
 | --- | --- | --- |
 | 通用媒体直链 | 任意站点的 `.mp4 / .webm / .mov / .mkv / .flv / .ts`、`.mp3 / .m4a / .flac / .ogg / .opus / .wav / .aac / .wma`、`.m3u8` | 零第三方依赖；支持断点续传、HLS 最高码率与 AES-128；防盗链需填 Referer / Cookie |
 | 视频平台 | B站 `bilibili.com` / `b23.tv`、YouTube `youtube.com` / `youtu.be` | 需 yt-dlp；高清合并与视频抽音轨需 ffmpeg；B站 4K / 高码率需登录大会员 Cookie |
-| 视频平台 | 抖音 `douyin.com` / `v.douyin.com` | 需 yt-dlp；抖音要求浏览器里的「新鲜 Cookie」（不必登录），请先在 Chrome / Edge 打开一次抖音网页，再运行程序，Cookie 来源选 `auto` 或对应浏览器 |
+| 视频平台 | 抖音 `douyin.com` / `v.douyin.com` | 需 yt-dlp；搜索页 / 弹窗链接里的 `modal_id` 会自动转成标准视频地址；抖音要求浏览器里的「新鲜 Cookie」（不必登录），请先在 Chrome / Edge 打开该视频让它正常播放，再把 Cookie 来源选成那个浏览器 |
 | 音乐平台 | 网易云音乐 `music.163.com` | 需 yt-dlp；免费歌曲免登录直接下载，高音质 / 会员内容需登录态且仅限有权内容 |
 | 音乐平台 | QQ音乐 `y.qq.com` | 需 yt-dlp + 浏览器登录态；会员 / 付费歌曲不支持 |
 | 音频平台 | 喜马拉雅 `ximalaya.com`、蜻蜓FM `qingting.fm`、SoundCloud `soundcloud.com` | 需 yt-dlp；部分专辑 / 曲目需登录或会员 |

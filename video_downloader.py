@@ -550,6 +550,27 @@ def guess_page_type(url: str) -> str:
     return "页面"
 
 
+def normalize_douyin_url(url: str) -> str:
+    """把抖音搜索页 / 弹窗链接里的 modal_id 转成 yt-dlp 认识的标准视频地址。"""
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if not (host == "douyin.com" or host.endswith(".douyin.com")):
+        return url
+    if re.search(r"/(?:video|note)/\d{15,25}", parsed.path):
+        return url
+    query = urllib.parse.parse_qs(parsed.query)
+    for key in ("modal_id", "aweme_id", "video_id"):
+        for value in query.get(key) or ():
+            if re.fullmatch(r"\d{15,25}", value):
+                print(f"  识别到抖音 {key}={value}，已转换为标准视频地址")
+                return f"https://www.douyin.com/video/{value}"
+    m = re.search(r"\d{15,25}", parsed.path)
+    if m:
+        print(f"  已从抖音链接提取视频 ID {m.group(0)}，转换为标准视频地址")
+        return f"https://www.douyin.com/video/{m.group(0)}"
+    return url
+
+
 def manual_platform_error(platform: PlatformInfo, url: str) -> RuntimeError:
     """对无公开直链、需签名 / 验证码鉴权的平台给出可执行的手动取链指引。"""
     return RuntimeError(
@@ -793,6 +814,8 @@ def download(
     platform = detect_platform(url)
     if platform:
         print(f"  识别平台：{platform.name} · {guess_page_type(url)}")
+    if platform and platform.key == "douyin":
+        url = normalize_douyin_url(url)
     if audio_only:
         print("模式：音乐 / 只取音轨")
 
@@ -875,6 +898,8 @@ def download(
             "netease": "网易云部分歌曲受版权 / 会员限制；免费歌曲可直接下载，会员内容请使用官方客户端。",
             "ximalaya": "喜马拉雅部分专辑需登录或会员；请在浏览器登录后重试。",
             "qingting": "蜻蜓FM 部分音频需登录；请在浏览器登录后重试。",
+            "douyin": "抖音需要先在 Chrome / Edge 打开一次抖音网页、点开该视频让它正常播放，"
+                      "生成新鲜 Cookie（不必登录），再在 Cookie 来源选对应浏览器重试。",
         }.get(platform.key)
         if hint:
             print(f"  提示：{hint}")
